@@ -129,3 +129,7 @@ pdfjs-rendering-error = Det oppstod en feil under visning av siden.
 pdfjs-text-annotation-type =
     .alt = [{ $type }-merknad]
 pdfjs-annotation-date-time-string = { DATETIME($dateObj, dateStyle: "short", timeStyle: "short") }
+pdfjs-editor-color-picker-free-text-input =
+    .title = Endre tekstfarge
+pdfjs-editor-color-picker-ink-input =
+    .title = Endre tegnefarge

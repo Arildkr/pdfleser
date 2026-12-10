@@ -1,6 +1,6 @@
 # PDF-leser
 
-En PDF-leser for Windows uten reklame. Bygget med Electron, pdf.js (Mozilla), pdf-lib og Tesseract OCR.
+En PDF-leser for Windows uten reklame. Bygget med Electron, pdf.js (Mozilla), pdf-lib, Tesseract OCR og MuPDF.
 
 ## Kom i gang
 
@@ -21,33 +21,50 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 - **Visning:** faner, miniatyrer, bokmerker, vedlegg, zoom (Ctrl+hjul, tilpass bredde/side), rotering,
   kontinuerlig / én side / vannrett / rutenett, oppslag med to sider, lesemoduser (natt, sepia, gråtoner),
   lyst/mørkt tema, presentasjon (F5), fullskjerm, husker side og zoom per fil.
+- **Merknader** i sidepanelet: alle merknader med sitert tekst, kommentar og forfatter. Klikk for å
+  hoppe dit, søppelbøtte for å slette.
 - **Søk** med treffteller, store/små bokstaver, hele ord og aksenter.
 - **Markering:** overstrykning (tekst eller frihånd), penn, tekstbokser, bilder/signatur. Lagres som
   vanlige PDF-merknader som andre programmer også kan lese.
-- **Sider:** organiser (dra for ny rekkefølge, roter, slett, dupliser, sett inn fra fil/tom side),
+- **Sladding:** dra felt over det som skal bort, merk tekst og velg «Merk for sladding», eller søk og
+  merk alle forekomster av et ord. «Bruk sladding» fjerner tekst, bildepiksler og streker under feltene
+  permanent (MuPDF), og kan fjerne metadata. Bokmerketitler og vedlegg endres ikke.
+- **Skjema:** utfyllbare PDF-skjema kan fylles ut og lagres (tekst, avkrysning, lister). Skript i
+  skjemaet kjøres ikke.
+- **Sider:** dra miniatyrene i sidepanelet for å flytte sider, eller organiser (dra for ny rekkefølge, roter, slett, dupliser, sett inn fra fil/tom side),
   slå sammen (med sideintervaller og bokmerke per fil), del opp (hver side, hver N. side, intervaller,
   etter bokmerker), trekk ut sider.
 - **OCR:** gjør skannede sider søkbare med et usynlig tekstlag. Originalbildet beholdes uendret.
   Sider som ligger på skrå/sidelengs blir oppdaget. Språkdata lastes ned første gang og lagres
   i `%APPDATA%\PDF-leser\ocr-sprak`.
 - **Utskrift:** velg skriver, sider, eksemplarer, tosidig, farge/svart-hvitt, papir, skalering og
-  automatisk rotering. **Masseutskrift** av mange filer i én kø.
+  automatisk rotering, med forhåndsvisning av hvert ark. **Masseutskrift** av mange filer i én kø.
 - **Egenskaper:** vis og rediger tittel, forfatter, emne og nøkkelord.
 - **Høyreklikk** i dokumentet: kopier, overstryk, stryk over, understrek, søk etter markert tekst,
   slett merknad og sideoperasjoner. Høyreklikk på en miniatyr: roter, dupliser, slett, sett inn tom side,
   lagre eller skriv ut siden.
+- **Endret av et annet program:** filen lastes inn på nytt automatisk; har du ulagrede endringer,
+  får du velge. Du får også beskjed hvis filen blir slettet eller flyttet.
 - **Faner gjenopprettes** ved oppstart (kan slås av under Visning). Sidepanelet kan dras bredere.
 
 ## Struktur
 
 - `electron/main.cjs` – vindu, meny, filer, utskriftsvindu, OCR (tesseract.js i Node)
+- `electron/redact.mjs` – sladding med MuPDF (lastes ved behov)
 - `electron/preload.cjs` – `window.api`
 - `src/js/app.js` – faner, verktøylinje, søk, visningsvalg, kommandoer
 - `src/js/doc-tab.js` – ett dokument: pdf.js-visning, sidepanel, lagring
-- `src/js/tools/` – sideverktøy, OCR, utskrift, egenskaper
+- `src/js/annot-panel.js` – merknadspanelet
+- `src/js/tools/` – sideverktøy, OCR, utskrift, egenskaper, sladding
 - `src/js/print-page.js` – skjult utskriftsvindu som renderer sidene
 
 ## Kjente begrensninger
 
 - Krypterte/låste PDF-er kan leses og markeres, men ikke organiseres, slås sammen eller deles opp.
 - Stryk over/understrek kan ikke angres med Ctrl+Z (slett dem med høyreklikk i stedet).
+
+## Lisenser
+
+MuPDF (npm-pakken `mupdf`, brukt til sladding) er lisensiert under AGPL-3.0. Det går fint for privat
+bruk. Skal appen distribueres til andre, må kildekoden også gjøres tilgjengelig under AGPL, eller så
+må sladdingen bytte motor (eller man kjøper en kommersiell lisens fra Artifex).

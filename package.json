@@ -1,7 +1,7 @@
 {
   "name": "pdfleser",
   "productName": "PDF-leser",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "PDF-leser uten reklame: visning, markering, splitt/flett, OCR og masseutskrift",
   "main": "electron/main.cjs",
   "private": true,
@@ -15,6 +15,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "mupdf": "^1.28.6",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

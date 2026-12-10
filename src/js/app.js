@@ -8,6 +8,7 @@ import { openOrganizer, openMerge, openSplit, openExtract, pageOp, addTextMarkup
 import { openOcr } from './tools/ocr.js';
 import { openPrint, openBatchPrint } from './tools/print.js';
 import { openProperties } from './tools/properties.js';
+import { Redactor } from './tools/redact.js';
 
 const { AnnotationEditorType: AET, AnnotationEditorParamsType: AEP } = pdfjsLib;
 
@@ -32,6 +33,7 @@ class App {
     this.tool = AET.NONE;
     this.toolParams = { highlightColor: '#FFFF98', highlightThickness: 12, inkColor: '#E0242B', inkThickness: 2, inkOpacity: 1, textColor: '#000000', textSize: 12 };
     this.findOpts = { caseSensitive: false, entireWord: false, highlightAll: true, matchDiacritics: false };
+    this.redactor = new Redactor(this);
   }
 
   async init() {
@@ -48,6 +50,7 @@ class App {
 
     window.api.onCommand((cmd, arg) => this.command(cmd, arg));
     window.api.onBeforeClose(() => this.requestQuit());
+    window.api.onFileChanged((p, gone) => this.onFileChanged(p, gone));
     this.applySidebarWidth();
     const pending = await window.api.pendingFiles();
     const restore = this.settings.restoreSession !== false ? (this.settings.session?.paths || []) : [];
@@ -163,6 +166,35 @@ class App {
     return tab;
   }
 
+  // En åpen fil er endret (eller slettet) av et annet program.
+  async onFileChanged(p, gone) {
+    const tab = this.tabs.find((t) => t.path && t.path.toLowerCase() === p.toLowerCase());
+    if (!tab) return;
+    if (gone) {
+      tab.showBanner('Filen finnes ikke lenger på disken (slettet eller flyttet). Lagre den hvis du vil beholde den.', [
+        ['Lagre som …', () => tab.saveAs(), true]]);
+      return;
+    }
+    if (!tab.dirty) {
+      await this.reloadFromDisk(tab);
+      toast(`«${tab.name}» ble endret av et annet program og er lastet inn på nytt`);
+      return;
+    }
+    tab.showBanner('Filen er endret av et annet program. Du har også ulagrede endringer her.', [
+      ['Last inn på nytt', () => this.reloadFromDisk(tab), true],
+      ['Behold min versjon', () => tab.hideBanner()]]);
+  }
+
+  async reloadFromDisk(tab) {
+    try {
+      const bytes = await window.api.readFile(tab.path);
+      tab.hideBanner();
+      await tab.replaceBytes(bytes, { dirty: false });
+    } catch (err) {
+      toast(`Kunne ikke laste inn på nytt: ${err.message}`, { type: 'error', timeout: 8000 });
+    }
+  }
+
   askPassword(name, wrong) {
     return prompt(wrong ? 'Feil passord' : 'Passordbeskyttet dokument', `«${name}» krever passord for å åpnes:`, '').then((v) => v);
   }
@@ -173,6 +205,7 @@ class App {
       this.rememberPosition(this.active);
       this.active.el.hidden = true;
     }
+    if (this.active !== tab && this.redactor.active) this.redactor.toggle(false);
     this.active = tab;
     if (tab) {
       tab.el.hidden = false;
@@ -251,6 +284,7 @@ class App {
       t.addEventListener('dragend', () => { this.dragTab = null; });
       bar.append(t);
     }
+    window.api.watchFiles(this.tabs.filter((t) => t.path).map((t) => t.path));
     bar.append(el('button', { class: 'tab-new', title: 'Åpne fil (Ctrl+O)', onclick: () => this.openDialog(), html: icon('plus', 16) }));
     $('#welcome').hidden = this.tabs.length > 0;
     if (!this.tabs.length) this.renderWelcome();
@@ -341,6 +375,7 @@ class App {
         el('button', { class: 'tb-btn tb-text', id: 'btn-view', title: 'Visningsvalg', onclick: (e) => this.viewMenu(e.currentTarget), html: icon('view') + '<span>Visning</span>' + icon('chevDown', 14) })),
       el('div', { class: 'tb-sep doc-only' }),
       el('div', { class: 'tb-group tools-group doc-only' }, ...toolBtns,
+        el('button', { class: 'tb-btn', id: 'btn-redact', title: 'Sladd – fjern innhold permanent', 'aria-label': 'Sladd', onclick: () => this.redactor.toggle(), html: icon('redact') }),
         this.tb('undo', 'Angre (Ctrl+Z)', () => this.command('undo'), { id: 'btn-undo', cls: 'needs-doc' }),
         this.tb('redo', 'Gjør om (Ctrl+Y)', () => this.command('redo'), { id: 'btn-redo', cls: 'needs-doc' })),
       el('div', { class: 'tb-spacer' }),
@@ -400,6 +435,7 @@ class App {
       { label: 'Trekk ut sider …', disabled: !has, run: () => this.command('extract') },
       '-',
       { label: 'Gjenkjenn tekst (OCR) …', disabled: !has, run: () => this.command('ocr') },
+      { label: 'Sladd (fjern innhold permanent)', disabled: !has, run: () => this.command('redact') },
       '-',
       { label: 'Skriv ut …', hint: 'Ctrl+P', disabled: !has, run: () => this.command('print') },
       { label: 'Masseutskrift …', hint: 'Ctrl+Shift+P', run: () => this.command('batch-print') },
@@ -411,6 +447,7 @@ class App {
 
   // ---------- Markeringsverktøy ----------
   setTool(mode) {
+    if (this.redactor.active) this.redactor.toggle(false);
     this.tool = mode;
     if (this.active) this.applyToolToTab(this.active);
     this.updateUi();
@@ -464,7 +501,9 @@ class App {
     const hlColors = [['Gul', '#FFFF98'], ['Grønn', '#53FFBC'], ['Blå', '#80EBFF'], ['Rosa', '#FFCBE6'], ['Rød', '#FF4F5F']];
     const penColors = [['Svart', '#000000'], ['Rød', '#E0242B'], ['Blå', '#1F5FD1'], ['Grønn', '#1E8E3E'], ['Oransje', '#F28C28']];
     let content = null;
-    if (this.tool === AET.HIGHLIGHT) {
+    if (this.active && (this.redactor.active || this.redactor.hasMarks(this.active))) {
+      content = this.redactor.optionsBar(this.active);
+    } else if (this.tool === AET.HIGHLIGHT) {
       content = [el('span', { class: 'opt-label' }, 'Overstrykning:'), swatches(hlColors, p.highlightColor, 'highlightColor', AEP.HIGHLIGHT_COLOR),
         range('Tykkelse (frihånd)', 8, 24, 1, p.highlightThickness, 'highlightThickness', AEP.HIGHLIGHT_THICKNESS),
         el('span', { class: 'opt-hint' }, 'Merk tekst for å overstryke. Dra over bilder/skannede sider for frihånd. Delete fjerner valgt markering.')];
@@ -627,7 +666,9 @@ class App {
     document.body.classList.toggle('has-doc', has);
     document.body.classList.toggle('sidebar-open', this.settings.sidebarOpen !== false);
     for (const b of document.querySelectorAll('.needs-doc, .tool-btn')) b.disabled = !has;
-    for (const b of document.querySelectorAll('.tool-btn')) b.classList.toggle('active', has && TOOLS.find((t) => t.key === b.dataset.tool)?.mode === this.tool);
+    for (const b of document.querySelectorAll('.tool-btn')) b.classList.toggle('active', has && !this.redactor.active && TOOLS.find((t) => t.key === b.dataset.tool)?.mode === this.tool);
+    $('#btn-redact').disabled = !has;
+    $('#btn-redact').classList.toggle('active', has && this.redactor.active);
     $('#btn-sidebar').classList.toggle('active', this.settings.sidebarOpen !== false);
     const pageInput = $('#page-input');
     if (document.activeElement !== pageInput) pageInput.value = has ? (tab.viewer.currentPageLabel || tab.currentPage) : '';
@@ -658,7 +699,8 @@ class App {
       el('span', { class: 'sb-path', title: tab.path || '' }, tab.path || `${tab.name} (ikke lagret på disk)`),
       tab.dirty ? el('span', { class: 'sb-dirty' }, 'Ulagrede endringer') : null,
       el('span', { class: 'sb-spacer' }),
-      this.tool !== AET.NONE && toolInfo ? el('span', { class: 'sb-tool' }, toolInfo.label) : null,
+      tab.hasForm ? el('span', { class: 'sb-form', title: 'Klikk i feltene for å fylle ut, og lagre for å beholde svarene. Feltene kan bare fylles ut med verktøyet «Velg og les». Skript i skjemaet kjøres ikke.' }, 'Utfyllbart skjema') : null,
+      this.redactor.active ? el('span', { class: 'sb-tool' }, 'Sladding') : this.tool !== AET.NONE && toolInfo ? el('span', { class: 'sb-tool' }, toolInfo.label) : null,
       el('span', {}, `Side ${tab.currentPage} av ${tab.pageCount}`),
       el('span', {}, `${Math.round(tab.viewer.currentScale * 100)} %`),
     ].filter(Boolean));
@@ -686,6 +728,7 @@ class App {
         { label: 'Overstryk', run: () => this.markSelection('highlight') },
         { label: 'Stryk over', run: () => this.markSelection('strike') },
         { label: 'Understrek', run: () => this.markSelection('underline') },
+        { label: 'Merk for sladding', run: () => { this.redactor.addSelection(tab); if (!this.redactor.active) this.updateUi(); } },
         '-',
         { label: `Søk etter «${short.replace(/\s+/g, ' ')}»`, run: () => { $('#find-input').value = text.replace(/\s+/g, ' '); this.openFind(); this.runFind(''); } },
       );
@@ -741,6 +784,10 @@ class App {
     ]);
   }
 
+  deleteAnnotation(tab, pageIndex, id) {
+    return removeAnnotation(tab, pageIndex, id);
+  }
+
   // Overstryk / stryk over / understrek markert tekst (fra høyreklikk eller hurtigtast).
   markSelection(kind) {
     const tab = this.active;
@@ -784,6 +831,7 @@ class App {
       if (e.key === 'Escape') {
         if (this.presenting) { e.preventDefault(); this.togglePresentation(); return; }
         if (this.findOpen && !typing) { this.closeFind(); return; }
+        if (this.redactor.active && !typing) { this.redactor.toggle(false); return; }
         if (this.tool !== AET.NONE && !typing) { this.setTool(AET.NONE); return; }
       }
       if (!tab || typing) return;
@@ -862,6 +910,7 @@ class App {
       case 'split': return tab && openSplit(this, tab);
       case 'extract': return tab && openExtract(this, tab);
       case 'ocr': return tab && openOcr(this, tab);
+      case 'redact': return tab && this.redactor.toggle(true);
       case 'shortcuts': return this.showShortcuts();
       case 'about': return this.showAbout();
       default: console.warn('Ukjent kommando', cmd);
@@ -886,7 +935,7 @@ class App {
     const m = modal({ title: 'Om PDF-leser' });
     m.body.append(
       el('p', {}, 'En PDF-leser uten reklame og uten betalingsmur.'),
-      el('p', { class: 'muted' }, `Bygget på pdf.js ${pdfjsLib.version} (Mozilla), pdf-lib og Tesseract OCR.`));
+      el('p', { class: 'muted' }, `Bygget på pdf.js ${pdfjsLib.version} (Mozilla), pdf-lib, Tesseract OCR og MuPDF (sladding, AGPL-3.0).`));
     m.footer.append(button('Lukk', () => m.close(), { primary: true }));
   }
 }

@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
   readFile: (p) => ipcRenderer.invoke('fs:read', p),
   writeFile: (p, data) => ipcRenderer.invoke('fs:write', p, data),
   stat: (p) => ipcRenderer.invoke('fs:stat', p),
+  watchFiles: (paths) => ipcRenderer.send('fs:watch', paths),
+  onFileChanged: (fn) => ipcRenderer.on('file-changed', (_e, p, gone) => fn(p, gone)),
   exists: (p) => ipcRenderer.invoke('fs:exists', p),
   reveal: (p) => ipcRenderer.send('shell:reveal', p),
   openFolder: (p) => ipcRenderer.send('shell:open-folder', p),
@@ -28,6 +30,9 @@ contextBridge.exposeInMainWorld('api', {
   // Brukes bare av utskriftsvinduet:
   onPrintLoad: (fn) => ipcRenderer.on('print:load', (_e, job) => fn(job)),
   printRendered: (id, err) => ipcRenderer.send('print:rendered', id, err || null),
+
+  redactSearch: (bytes, term, opts) => ipcRenderer.invoke('redact:search', bytes, term, opts),
+  redactApply: (bytes, items, opts) => ipcRenderer.invoke('redact:apply', bytes, items, opts),
 
   ocrInit: (langs) => ipcRenderer.invoke('ocr:init', langs),
   ocrPage: (png, dpi) => ipcRenderer.invoke('ocr:page', png, dpi),

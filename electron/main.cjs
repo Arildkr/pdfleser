@@ -219,8 +219,35 @@ ipcMain.handle('fs:write', async (_e, file, data) => {
   const tmp = file + '.lagrer-' + process.pid;
   await fs.writeFile(tmp, Buffer.from(data));
   await fs.rename(tmp, file);
+  try { ownWrites.set(path.resolve(file).toLowerCase(), (await fs.stat(file)).mtimeMs); } catch { /* ignorer */ }
   addRecent(file);
   return true;
+});
+
+// ---------- Overvåk åpne filer for endringer fra andre programmer ----------
+const watched = new Map(); // nøkkel (små bokstaver) → { file, timer }
+const ownWrites = new Map(); // nøkkel → mtime etter vår egen lagring
+function onWatchedChange(key, curr, prev) {
+  const w = watched.get(key);
+  if (!w || curr.mtimeMs === prev.mtimeMs) return;
+  if (curr.mtimeMs && ownWrites.get(key) === curr.mtimeMs) return;
+  clearTimeout(w.timer);
+  // Vent litt: andre programmer skriver ofte filen i flere omganger.
+  w.timer = setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('file-changed', w.file, !fsSync.existsSync(w.file));
+  }, 700);
+}
+ipcMain.on('fs:watch', (_e, files) => {
+  const want = new Map((Array.isArray(files) ? files : []).map((f) => [path.resolve(f).toLowerCase(), f]));
+  for (const [key, w] of watched) {
+    if (!want.has(key)) { fsSync.unwatchFile(w.file, w.listener); clearTimeout(w.timer); watched.delete(key); }
+  }
+  for (const [key, file] of want) {
+    if (watched.has(key)) continue;
+    const listener = (curr, prev) => onWatchedChange(key, curr, prev);
+    watched.set(key, { file, listener, timer: null });
+    fsSync.watchFile(file, { interval: 1200, persistent: false }, listener);
+  }
 });
 
 ipcMain.handle('fs:stat', async (_e, file) => {
@@ -317,6 +344,12 @@ ipcMain.handle('ocr:end', async () => {
   if (ocrWorker) { await ocrWorker.terminate(); ocrWorker = null; ocrLangs = null; }
   return true;
 });
+
+// ---------- IPC: sladding (MuPDF, lastes ved behov) ----------
+let redactMod = null;
+const redact = async () => (redactMod ||= await import('./redact.mjs'));
+ipcMain.handle('redact:search', async (_e, bytes, term, opts) => (await redact()).search(bytes, term, opts || {}));
+ipcMain.handle('redact:apply', async (_e, bytes, items, opts) => (await redact()).apply(bytes, items, opts || {}));
 
 // ---------- Oppstart ----------
 const gotLock = app.requestSingleInstanceLock();

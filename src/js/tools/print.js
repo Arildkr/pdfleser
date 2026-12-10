@@ -1,5 +1,11 @@
 // Utskrift av ett dokument og masseutskrift av mange filer.
 import { el, modal, button, field, select, toast, icon, parseRanges, basename } from '../ui.js';
+import { renderPageToCanvas, pdfjsLib } from '../pdfjs.js';
+
+// Samme mål som utskriftsvinduet (print-page.js).
+const PAPER_MM = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4], Legal: [215.9, 355.6] };
+const MARGIN_MM = 5;
+const PT_TO_MM = 25.4 / 72;
 
 const PAPERS = [['A4', 'A4'], ['A3', 'A3'], ['A5', 'A5'], ['Letter', 'Letter'], ['Legal', 'Legal']];
 
@@ -45,7 +51,8 @@ async function printerForm(app, { withPages = false, tab = null, page = null } =
   return {
     node,
     hasPrinter: printers.length > 0,
-    read() {
+    // Gjeldende valg uten å lagre dem (til forhåndsvisning).
+    peek() {
       const options = {
         deviceName: printer.value,
         copies: Math.max(1, parseInt(copies.value, 10) || 1),
@@ -62,6 +69,10 @@ async function printerForm(app, { withPages = false, tab = null, page = null } =
         if (pagesSel.value === 'current') options.pages = [page || tab.currentPage];
         if (pagesSel.value === 'range') options.pages = parseRanges(range.value, tab.pageCount);
       }
+      return options;
+    },
+    read() {
+      const options = this.peek();
       const { pages, copies: _c, ...persist } = options;
       app.set('print', persist);
       return options;
@@ -70,9 +81,13 @@ async function printerForm(app, { withPages = false, tab = null, page = null } =
 }
 
 export async function openPrint(app, tab, { page = null } = {}) {
-  const m = modal({ title: `Skriv ut – ${tab.name}` });
+  const m = modal({ title: `Skriv ut – ${tab.name}`, wide: true, className: 'print-modal' });
   const form = await printerForm(app, { withPages: true, tab, page });
-  m.body.append(form.node);
+  const preview = printPreview(tab, form);
+  m.body.append(el('div', { class: 'print-layout' }, form.node, preview.node));
+  form.node.addEventListener('change', preview.update);
+  form.node.addEventListener('input', preview.update);
+  preview.update();
   const go = button('Skriv ut', run, { primary: true });
   m.footer.append(button('Avbryt', () => m.close()), go);
   setTimeout(() => go.focus());
@@ -94,6 +109,68 @@ export async function openPrint(app, tab, { page = null } = {}) {
       toast(`Utskrift feilet: ${err.message}`, { type: 'error', timeout: 9000 });
     }
   }
+}
+
+// ---------- Forhåndsvisning ----------
+// Viser ett ark om gangen med samme papir, marg, skalering og rotering som utskriften.
+function printPreview(tab, form) {
+  const sheet = el('div', { class: 'pv-sheet' });
+  const label = el('span', { class: 'pv-label' });
+  const prev = el('button', { class: 'icon-btn', title: 'Forrige ark', html: icon('chevLeft', 16), onclick: () => go(-1) });
+  const next = el('button', { class: 'icon-btn', title: 'Neste ark', html: icon('chevRight', 16), onclick: () => go(1) });
+  const node = el('div', { class: 'pv' }, el('div', { class: 'pv-stage' }, sheet), el('div', { class: 'pv-nav' }, prev, label, next));
+  let pages = [];
+  let idx = 0;
+  let opts = null;
+  let token = 0;
+  let timer = null;
+
+  function go(d) { idx = Math.max(0, Math.min(pages.length - 1, idx + d)); draw(); }
+
+  function update() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      try { opts = form.peek(); } catch (err) { label.textContent = err.message; sheet.replaceChildren(); return; }
+      const all = Array.from({ length: tab.pageCount }, (_, i) => i + 1);
+      const keep = pages[idx];
+      pages = opts.pages?.length ? opts.pages : all;
+      idx = Math.max(0, pages.indexOf(keep));
+      draw();
+    }, 120);
+  }
+
+  async function draw() {
+    const my = ++token;
+    const n = pages[idx];
+    prev.disabled = idx <= 0;
+    next.disabled = idx >= pages.length - 1;
+    label.textContent = pages.length ? `Ark ${idx + 1} av ${pages.length} (side ${n})` : 'Ingen sider';
+    if (!n) return;
+    const [pw, ph] = PAPER_MM[opts.pageSize] || PAPER_MM.A4;
+    const page = await tab.doc.getPage(n);
+    const vp1 = page.getViewport({ scale: 1 });
+    let wMm = vp1.width * PT_TO_MM, hMm = vp1.height * PT_TO_MM;
+    let rot = 0;
+    if (opts.autoRotate && (wMm > hMm) !== (pw > ph)) { rot = 90; [wMm, hMm] = [hMm, wMm]; }
+    const availW = pw - 2 * MARGIN_MM, availH = ph - 2 * MARGIN_MM;
+    let f = 1;
+    if (opts.fit === 'fit') f = Math.min(availW / wMm, availH / hMm);
+    else if (opts.fit === 'shrink') f = Math.min(1, availW / wMm, availH / hMm);
+    // Arket får fast høyde i dialogen; regn mm → px.
+    const sheetH = 330, pxPerMm = sheetH / ph;
+    const canvas = await renderPageToCanvas(page, {
+      scale: (wMm * f * pxPerMm * devicePixelRatio) / (rot ? vp1.height : vp1.width),
+      rotation: (page.rotate + rot) % 360, intent: 'print', annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE,
+    });
+    if (my !== token) return;
+    Object.assign(canvas.style, { width: `${wMm * f * pxPerMm}px`, height: `${hMm * f * pxPerMm}px`, filter: opts.color ? '' : 'grayscale(1)' });
+    Object.assign(sheet.style, { width: `${pw * pxPerMm}px`, height: `${sheetH}px` });
+    sheet.style.setProperty('--margin', `${MARGIN_MM * pxPerMm}px`);
+    sheet.title = `${opts.pageSize}, ${rot ? 'rotert, ' : ''}${Math.round(f * 100)} %`;
+    sheet.replaceChildren(canvas, el('div', { class: 'pv-margin' }));
+  }
+
+  return { node, update };
 }
 
 // ---------- Masseutskrift ----------

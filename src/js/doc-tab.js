@@ -4,6 +4,8 @@ import {
 } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import { openPdf, renderPageToCanvas, pdfjsLib, destroyPdf } from './pdfjs.js';
 import { el, basename, stripPdf, toast, icon } from './ui.js';
+import { AnnotPanel } from './annot-panel.js';
+import { pageOp } from './tools/pages.js';
 
 const { AnnotationEditorType } = pdfjsLib;
 
@@ -37,13 +39,15 @@ export class DocTab {
     this.outlineList = el('div', { class: 'outline-list' });
     this.attachList = el('div', { class: 'attach-list' });
     this.sideTabs = el('div', { class: 'side-tabs' });
+    this.annotPanel = new AnnotPanel(this);
     const resizer = el('div', { class: 'sidebar-resizer', title: 'Dra for å endre bredden' });
     resizer.addEventListener('pointerdown', (e) => this.app.startSidebarResize(e, this));
     this.sidebar = el('aside', { class: 'sidebar' }, this.sideTabs,
-      el('div', { class: 'side-content' }, this.thumbList, this.outlineList, this.attachList), resizer);
+      el('div', { class: 'side-content' }, this.thumbList, this.outlineList, this.annotPanel.list, this.attachList), resizer);
     this.viewerEl = el('div', { class: 'pdfViewer' });
     this.container = el('div', { class: 'viewer-container', tabindex: '0' }, this.viewerEl);
-    this.el = el('div', { class: 'doc-pane' }, this.sidebar, el('div', { class: 'viewer-wrap' }, this.container));
+    this.banner = el('div', { class: 'doc-banner', hidden: true });
+    this.el = el('div', { class: 'doc-pane' }, this.sidebar, el('div', { class: 'viewer-wrap' }, this.banner, this.container));
     this.setSidePanel('thumbs');
 
     // Ctrl + musehjul = zoom rundt pekeren.
@@ -87,6 +91,9 @@ export class DocTab {
     eventBus.on('updatefindcontrolstate', ({ state, matchesCount }) => this.app.onFindState(this, state, matchesCount));
     eventBus.on('annotationeditorstateschanged', ({ details }) => this.app.onEditorState(this, details));
     eventBus.on('annotationeditormodechanged', ({ mode }) => this.app.onEditorModeChanged(this, mode));
+    // pdf.js ber om verktøybytte (f.eks. «overstryk markert tekst» fra «Velg»-modus).
+    eventBus.on('showannotationeditorui', ({ mode }) => { if (this === this.app.active) this.app.setTool(mode); });
+    this.app.redactor.attach(this);
   }
 
   async load(bytes = this.bytes, { keepView = null } = {}) {
@@ -97,7 +104,9 @@ export class DocTab {
     this.password = password;
     this.bytes = bytes;
     this.annotationsDirty = false;
+    this.redactions = []; // sidene kan ha endret seg
 
+    this.annotPanel.watch(doc);
     doc.annotationStorage.onSetModified = () => { this.annotationsDirty = true; this.app.onDirtyChanged(this); };
     doc.annotationStorage.onResetModified = () => { this.annotationsDirty = false; this.app.onDirtyChanged(this); };
 
@@ -122,6 +131,13 @@ export class DocTab {
     this.linkService.setDocument(doc, null);
     await destroyPdf(old);
 
+    const firstLoad = !old;
+    doc.getFieldObjects().then((f) => {
+      if (doc !== this.doc) return;
+      this.hasForm = !!f && (f instanceof Map ? f.size : Object.keys(f).length) > 0; // pdf.js 6 gir et Map
+      if (this.hasForm && firstLoad) toast(`«${this.name}» har et utfyllbart skjema. Klikk i feltene for å fylle det ut.`, { timeout: 5000 });
+      this.app.onTabState(this);
+    }).catch(() => {});
     this.buildThumbnails();
     this.buildOutline();
     this.buildAttachments();
@@ -137,6 +153,15 @@ export class DocTab {
     this.structureDirty = dirty;
     this.app.onDirtyChanged(this);
   }
+
+  // Varselstripe øverst i dokumentet. actions: [[tekst, handling, primær?]]
+  showBanner(text, actions = []) {
+    this.banner.replaceChildren(el('span', { class: 'doc-banner-icon', html: icon('info', 16) }), el('span', { class: 'doc-banner-text' }, text),
+      ...actions.map(([label, run, primary]) => el('button', { class: `btn ${primary ? 'btn-primary' : ''}`, onclick: run }, label)),
+      el('button', { class: 'icon-btn', title: 'Lukk', onclick: () => this.hideBanner(), html: icon('x', 14) }));
+    this.banner.hidden = false;
+  }
+  hideBanner() { this.banner.hidden = true; }
 
   viewState() {
     if (!this.viewer?.pdfDocument) return {};
@@ -171,7 +196,10 @@ export class DocTab {
       this.name = basename(target);
       this.structureDirty = false;
       // Last inn på nytt slik at markeringene nå er en del av filen.
+      const pendingRedactions = this.redactions;
       await this.replaceBytes(data, { dirty: false });
+      this.redactions = pendingRedactions; // sidene er de samme
+      this.app.redactor.drawAll(this);
       toast(`Lagret ${this.name}`, { type: 'success' });
       return true;
     } catch (err) {
@@ -187,11 +215,14 @@ export class DocTab {
     this.sideTabs.replaceChildren(
       this.sideTabButton('thumbs', 'grid', 'Miniatyrer'),
       this.sideTabButton('outline', 'bookmark', 'Bokmerker'),
+      this.sideTabButton('annots', 'note', 'Merknader'),
       this.hasAttachments ? this.sideTabButton('attach', 'file', 'Vedlegg') : '',
     );
     this.thumbList.hidden = which !== 'thumbs';
     this.outlineList.hidden = which !== 'outline';
     this.attachList.hidden = which !== 'attach';
+    this.annotPanel.list.hidden = which !== 'annots';
+    if (which === 'annots' && this.doc) this.annotPanel.render();
     if (which === 'thumbs') this.markCurrentThumb(this.currentPage);
   }
   sideTabButton(key, ic, label) {
@@ -210,10 +241,11 @@ export class DocTab {
     for (let i = 1; i <= doc.numPages; i++) {
       const canvasBox = el('div', { class: 'thumb-canvas' });
       const item = el('button', {
-        class: 'thumb', 'data-page': i, title: `Side ${i}`,
+        class: 'thumb', 'data-page': i, title: `Side ${i} – dra for å flytte siden`, draggable: 'true',
         onclick: () => { this.viewer.currentPageNumber = i; this.container.focus(); },
       }, canvasBox, el('span', { class: 'thumb-num' }, String(i)));
       item.addEventListener('contextmenu', (e) => { e.preventDefault(); this.app.thumbMenu(e, this, i); });
+      this.bindThumbDrag(item, i);
       this.thumbs.push({ item, canvasBox, rendered: false });
       this.thumbList.append(item);
       this.thumbObserver.observe(item);
@@ -223,6 +255,40 @@ export class DocTab {
       if (doc !== this.doc) return;
       const vp = p.getViewport({ scale: 1, rotation: (p.rotate + (this.viewer.pagesRotation || 0)) % 360 });
       this.thumbList.style.setProperty('--thumb-ratio', `${vp.width} / ${vp.height}`);
+    });
+  }
+
+  // Dra en miniatyr opp/ned for å flytte siden.
+  bindThumbDrag(item, i) {
+    const clear = () => { for (const t of this.thumbList.querySelectorAll('.drop-before, .drop-after')) t.classList.remove('drop-before', 'drop-after'); };
+    item.addEventListener('dragstart', (e) => {
+      this.dragPage = i;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('application/x-pdfleser-page', String(i));
+      item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => { this.dragPage = null; item.classList.remove('dragging'); clear(); });
+    item.addEventListener('dragover', (e) => {
+      if (!this.dragPage) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const r = item.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      clear();
+      item.classList.add(after ? 'drop-after' : 'drop-before');
+    });
+    item.addEventListener('drop', (e) => {
+      if (!this.dragPage) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = this.dragPage;
+      const after = item.classList.contains('drop-after');
+      clear();
+      this.dragPage = null;
+      // Innsettingspunkt i lista før flytting → plassering etter at siden er fjernet.
+      let to = i - 1 + (after ? 1 : 0);
+      if (to > from - 1) to -= 1;
+      if (to !== from - 1) pageOp(this.app, this, 'move', from, to);
     });
   }
 

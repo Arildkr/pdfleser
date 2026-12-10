@@ -135,7 +135,10 @@ body.resizing { cursor: col-resize; }
 .side-tab:hover { background: var(--hover); }
 .side-tab.active { background: var(--active); color: var(--accent); }
 .side-content { flex: 1; position: relative; min-height: 0; }
-.thumb-list, .outline-list, .attach-list { position: absolute; inset: 0; overflow-y: auto; padding: 10px 8px; }
+/* Bare aktiv fane viser tekst, så fire faner får plass. */
+.side-tab:not(.active) { flex: 0 0 34px; }
+.side-tab:not(.active) span { display: none; }
+.thumb-list, .outline-list, .attach-list, .annot-list { position: absolute; inset: 0; overflow-y: auto; padding: 10px 8px; }
 .thumb-list { display: flex; flex-direction: column; align-items: center; gap: 12px; --thumb-ratio: 210 / 297; }
 .thumb { border: none; background: none; padding: 4px; border-radius: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; width: calc(var(--sidebar-w, 210px) - 52px); }
 .thumb:hover { background: var(--hover); }
@@ -397,3 +400,73 @@ body.presenting .viewer-container { scrollbar-width: none; cursor: default; }
   display: inline-flex; align-items: center; justify-content: center; padding: 0; overflow: hidden; line-height: 0;
 }
 .pdfViewer .editToolbar .buttons > button.basic::before { flex: none; width: 100%; height: 100%; }
+
+/* ---------- Sladding ---------- */
+#tooloptions .btn { height: 28px; padding: 0 11px; }
+.opt-spacer { flex: 1; }
+.btn-toggled { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.modal-footer .btn-danger:not(:disabled), #tooloptions .btn-danger:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 500; }
+.modal-footer .btn-danger:hover:not(:disabled), #tooloptions .btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, black); }
+.redact-layer { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+body.redact-mode .redact-layer { pointer-events: auto; cursor: crosshair; }
+.redact-box {
+  position: absolute; background: rgba(0,0,0,.55); outline: 2px dashed #e5484d; outline-offset: 0;
+  pointer-events: auto;
+}
+.redact-box.drawing { background: rgba(0,0,0,.35); }
+.redact-remove {
+  position: absolute; top: -9px; right: -9px; width: 18px; height: 18px; border-radius: 50%; border: none; padding: 0;
+  background: #e5484d; color: #fff; display: none; place-items: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+}
+.redact-box:hover .redact-remove, body.redact-mode .redact-remove { display: grid; }
+
+/* ---------- Merknadspanel ---------- */
+.annot-list { padding: 6px 6px 16px; }
+.annot-page { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 10px 6px 4px; }
+.annot-item { display: flex; gap: 8px; align-items: flex-start; padding: 7px 6px; border-radius: 6px; cursor: pointer; }
+.annot-item:hover, .annot-item:focus-visible { background: var(--hover); outline: none; }
+.annot-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.annot-main { flex: 1; min-width: 0; }
+.annot-type { font-weight: 600; font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
+.annot-unsaved { font-weight: 500; font-size: 10.5px; color: var(--accent); background: var(--accent-soft); padding: 0 5px; border-radius: 8px; }
+.annot-text { font-size: 12.5px; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+.annot-text.quote { color: var(--muted); font-style: italic; }
+.annot-text.quote::before { content: '«'; } .annot-text.quote::after { content: '»'; }
+.annot-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.annot-del { opacity: 0; width: 24px; height: 24px; }
+.annot-item:hover .annot-del, .annot-item:focus-within .annot-del { opacity: 1; }
+@keyframes annotFlash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 4px #f59e0b; } }
+.annotationLayer section.annot-flash { animation: annotFlash .9s ease 2; border-radius: 2px; }
+
+/* ---------- Varselstripe (fil endret på disk) ---------- */
+.doc-banner {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; max-width: calc(100% - 40px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 8px;
+  background: var(--surface); border: 1px solid color-mix(in srgb, #f59e0b 60%, var(--border)); box-shadow: var(--shadow);
+}
+.doc-banner[hidden] { display: none; }
+.doc-banner-icon { color: #d97706; display: grid; }
+.doc-banner-text { font-size: 13px; }
+.doc-banner .btn { height: 28px; padding: 0 10px; }
+
+/* ---------- Dra miniatyrer ---------- */
+.thumb { position: relative; }
+.thumb.dragging { opacity: .4; }
+.thumb.drop-before::before, .thumb.drop-after::after {
+  content: ''; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 2px; background: var(--accent);
+}
+.thumb.drop-before::before { top: -8px; }
+.thumb.drop-after::after { bottom: -8px; }
+
+/* ---------- Forhåndsvisning av utskrift ---------- */
+.print-modal { width: 860px; }
+.print-layout { display: grid; grid-template-columns: 1fr 300px; gap: 22px; align-items: start; }
+.pv { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pv-stage { width: 300px; height: 350px; display: grid; place-items: center; background: var(--surface-2); border-radius: 8px; }
+.pv-sheet { position: relative; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pv-sheet canvas { display: block; }
+.pv-margin { position: absolute; inset: var(--margin); border: 1px dashed rgba(37,99,235,.35); pointer-events: none; }
+.pv-nav { display: flex; align-items: center; gap: 6px; }
+.pv-label { font-size: 12px; color: var(--muted); min-width: 150px; text-align: center; }
+.sb-form { color: #15803d; font-weight: 600; cursor: help; }
+[data-theme=dark] .sb-form { color: #4ade80; }

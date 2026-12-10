@@ -638,7 +638,7 @@ export function pruneOutline(doc) {
 }
 
 // ---------- Raske sideoperasjoner (fra miniatyrene) ----------
-export async function pageOp(app, tab, op, n) {
+export async function pageOp(app, tab, op, n, target) {
   try {
     const doc = await loadLib(await tab.getBytes(), tab.name);
     const page = doc.getPage(n - 1);
@@ -648,6 +648,11 @@ export async function pageOp(app, tab, op, n) {
       if (doc.getPageCount() === 1) throw new Error('Dokumentet må ha minst én side.');
       doc.removePage(n - 1);
       pruneOutline(doc);
+    } else if (op === 'move') {
+      // target = ny plassering (0-basert) i den ferdige rekkefølgen.
+      if (target === n - 1) return;
+      doc.removePage(n - 1);
+      doc.insertPage(target, page);
     } else if (op === 'blank-after') {
       const { width, height } = page.getSize();
       doc.insertPage(n, [width, height]);
@@ -664,6 +669,7 @@ export async function pageOp(app, tab, op, n) {
     }
     await tab.replaceBytes(await doc.save());
     if (op === 'delete' && n > tab.pageCount) tab.viewer.currentPageNumber = tab.pageCount;
+    if (op === 'move') { tab.viewer.currentPageNumber = target + 1; tab.markCurrentThumb(target + 1); }
   } catch (err) { showError(err); }
 }
 
