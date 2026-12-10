@@ -12,6 +12,10 @@ import { openPrint, openBatchPrint } from './tools/print.js';
 import { openProperties } from './tools/properties.js';
 import { Redactor } from './tools/redact.js';
 
+// Nettversjonen: window.api lages med nettleserfunksjoner (tas bare med i nettbygget).
+if (import.meta.env.VITE_TARGET === 'web') await import('./platform/web.js');
+const IS_WEB = !!window.api?.isWeb;
+
 const { AnnotationEditorType: AET, AnnotationEditorParamsType: AEP } = pdfjsLib;
 
 const ZOOM_PRESETS = [
@@ -52,6 +56,8 @@ class App {
 
     window.api.onCommand((cmd, arg) => this.command(cmd, arg));
     window.api.onBeforeClose(() => this.requestQuit());
+    window.api.setDirtyCheck?.(() => this.tabs.some((t) => t.dirty));
+    if (IS_WEB) document.body.classList.add('is-web');
     window.api.onFileChanged((p, gone) => this.onFileChanged(p, gone));
     this.applySidebarWidth();
     const pending = await window.api.pendingFiles();
@@ -503,6 +509,11 @@ class App {
   toolsMenu(anchor) {
     const has = !!this.active;
     popupMenu(anchor, [
+      ...(IS_WEB ? [
+        { label: 'Åpne PDF …', hint: 'Ctrl+O', run: () => this.command('open') },
+        { label: 'Lagre som …', hint: 'Ctrl+Shift+S', disabled: !has, run: () => this.command('save-as') },
+        '-',
+      ] : []),
       { label: 'Organiser sider …', hint: 'Ctrl+Shift+O', disabled: !has, run: () => this.command('organize') },
       { label: 'Slå sammen PDF-er …', hint: 'Ctrl+Shift+M', run: () => this.command('merge') },
       { label: 'Del opp PDF …', disabled: !has, run: () => this.command('split') },
@@ -994,7 +1005,7 @@ class App {
   showAbout() {
     const m = modal({ title: 'Om PDF-leser' });
     m.body.append(
-      el('p', {}, 'En PDF-leser uten reklame og uten betalingsmur.'),
+      el('p', {}, IS_WEB ? 'Nettversjonen av PDF-leser. Filene behandles i nettleseren og sendes ikke til noen server.' : 'PDF-leser for Windows.'),
       el('p', { class: 'muted' }, `Bygget på pdf.js ${pdfjsLib.version} (Mozilla), pdf-lib, Tesseract OCR og MuPDF (sladding, AGPL-3.0).`));
     m.footer.append(button('Lukk', () => m.close(), { primary: true }));
   }

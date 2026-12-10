@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "vite build",
+    "build:web": "vite build --mode web",
+    "dev:web": "vite --mode web",
     "start": "vite build && electron .",
     "install-local": "node scripts/install-local.mjs",
     "uninstall-local": "node scripts/install-local.mjs --uninstall",

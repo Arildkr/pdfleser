@@ -65,7 +65,7 @@ export async function openDocxExport(app, tab) {
       if (res.stats.boxes) parts.push(n(res.stats.boxes, 'boks', 'bokser'));
       if (res.stats.images) parts.push(n(res.stats.images, 'bilde', 'bilder'));
       toast(`Lagret som Word-dokument (${parts.join(', ')}).`, {
-        type: 'success', timeout: 9000, action: { label: 'Åpne', run: () => window.api.openPath(target) },
+        type: 'success', timeout: 9000, action: window.api.isWeb ? undefined : { label: 'Åpne', run: () => window.api.openPath(target) },
       });
     } catch (err) {
       prog.done();

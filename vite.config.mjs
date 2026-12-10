@@ -15,20 +15,42 @@ function copyPdfjsAssets() {
 
 copyPdfjsAssets();
 
-export default defineConfig({
-  root: 'src',
-  base: './',
-  build: {
-    outDir: '../dist',
-    emptyOutDir: true,
-    target: 'esnext',
-    chunkSizeWarningLimit: 4000,
-    rollupOptions: {
-      input: {
-        main: resolve('src/index.html'),
-        print: resolve('src/print.html'),
+// To bygg fra samme kode:
+//   npm run build      → dist/      (skrivebordsappen, Electron)
+//   npm run build:web  → dist-web/  (nettversjonen; window.api lages i src/js/platform/web.js)
+// Nettversjonen henter tesseract-arbeider og språkdata fra jsDelivr (første gang per språk).
+const CDN = 'https://cdn.jsdelivr.net';
+const webCsp = () => ({
+  name: 'web-csp',
+  transformIndexHtml(html) {
+    return html
+      .replace("script-src 'self' 'wasm-unsafe-eval'", `script-src 'self' 'wasm-unsafe-eval' blob: ${CDN}`)
+      .replace("connect-src 'self' data: blob: ws://localhost:*", `connect-src 'self' data: blob: ws://localhost:* ${CDN}`)
+      .replace('<title>PDF-leser</title>', '<title>PDF-leser</title>\n  <link rel="manifest" href="./manifest.webmanifest">');
+  },
+});
+
+export default defineConfig(({ mode }) => {
+  const web = mode === 'web';
+  return {
+    root: 'src',
+    base: './',
+    define: { 'import.meta.env.VITE_TARGET': JSON.stringify(web ? 'web' : 'electron') },
+    plugins: web ? [webCsp()] : [],
+    publicDir: 'public',
+    worker: { format: 'es' },
+    optimizeDeps: { exclude: ['mupdf'] },
+    build: {
+      outDir: web ? '../dist-web' : '../dist',
+      emptyOutDir: true,
+      target: 'esnext',
+      chunkSizeWarningLimit: 4000,
+      rollupOptions: {
+        input: web
+          ? { main: resolve('src/index.html') }
+          : { main: resolve('src/index.html'), print: resolve('src/print.html') },
       },
     },
-  },
-  server: { port: 5199, strictPort: true },
+    server: { port: 5199, strictPort: true, fs: { allow: [resolve('.')] } },
+  };
 });

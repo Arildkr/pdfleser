@@ -478,7 +478,9 @@ export async function openSplit(app, tab) {
     marks.sort((a, b) => a.start - b.start);
   }
 
-  const folder = el('input', { type: 'text', value: tab.path ? dirname(tab.path) : '', class: 'wide', placeholder: 'Velg mappe' });
+  // Nettversjonen: filene lastes ned, med mindre brukeren velger en mappe (Chrome/Edge).
+  const startDir = window.api.isWeb ? window.api.defaultFolder() : (tab.path ? dirname(tab.path) : '');
+  const folder = el('input', { type: 'text', value: startDir, class: 'wide', placeholder: 'Velg mappe', readOnly: !!window.api.isWeb });
   const pattern = el('input', { type: 'text', value: `${stripPdf(tab.name)} - del {n}`, class: 'wide' });
   const preview = el('p', { class: 'muted preview' });
 
@@ -542,7 +544,7 @@ export async function openSplit(app, tab) {
       prog.done();
       m.close();
       const dir = folder.value;
-      toast(`Laget ${g.length} filer`, { type: 'success', timeout: 8000, action: { label: 'Åpne mappe', run: () => window.api.openFolder(dir) } });
+      toast(`Laget ${g.length} filer`, { type: 'success', timeout: 8000, action: window.api.isWeb ? undefined : { label: 'Åpne mappe', run: () => window.api.openFolder(dir) } });
     } catch (err) {
       prog.done();
       showError(err);
@@ -578,7 +580,7 @@ export async function openExtract(app, tab) {
           await window.api.writeFile(joinPath(dir, safeFileName(`${base} - side ${p}`) + '.pdf'), await out.save());
         }
         m.close();
-        toast(`Lagret ${pages.length} filer`, { type: 'success', action: { label: 'Åpne mappe', run: () => window.api.openFolder(dir) } });
+        toast(`Lagret ${pages.length} filer`, { type: 'success', action: window.api.isWeb ? undefined : { label: 'Åpne mappe', run: () => window.api.openFolder(dir) } });
       } else {
         const target = await window.api.saveDialog(joinPath(tab.path ? dirname(tab.path) : '', `${base} - sider ${ranges.value.replace(/\s+/g, '').replace(/[,;]/g, '_')}.pdf`));
         if (!target) return;

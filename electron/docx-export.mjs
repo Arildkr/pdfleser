@@ -119,7 +119,9 @@ function readPage(page, { images }) {
         if (rgb && alpha >= 0.3) strokes.push({ bbox: path.getBounds(stroke, ctm), rgb, width: stroke.getLineWidth?.() || 1 });
       },
     });
-    page.run(dev, mupdf.Matrix.identity);
+    // Bare sideinnholdet: merknader (overstrekning o.l.) er ikke bokser.
+    if (page.runPageContents) page.runPageContents(dev, mupdf.Matrix.identity);
+    else page.run(dev, mupdf.Matrix.identity);
     dev.close();
   } catch { /* uten vektorer: bare tekst og bilder */ }
 
@@ -659,7 +661,7 @@ export async function exportDocx(bytes, { password, pageBreaks = true, images = 
         children,
       }],
     });
-    const buf = await Packer.toBuffer(document);
+    const buf = new Uint8Array(await Packer.toArrayBuffer(document));
     return { data: buf, stats };
   } finally {
     doc.destroy?.();

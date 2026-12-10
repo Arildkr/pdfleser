@@ -1,6 +1,10 @@
 // Utskrift av ett dokument og masseutskrift av mange filer.
 import { el, modal, button, field, select, toast, icon, parseRanges, basename } from '../ui.js';
 import { renderPageToCanvas, pdfjsLib } from '../pdfjs.js';
+import { PDFDocument } from 'pdf-lib';
+
+// window.api lages først etter at modulene er lastet (nettversjonen), så sjekk ved bruk.
+const isWeb = () => !!window.api?.isWeb;
 
 // Samme mål som utskriftsvinduet (print-page.js).
 const PAPER_MM = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4], Legal: [215.9, 355.6] };
@@ -32,21 +36,22 @@ async function printerForm(app, { withPages = false, tab = null, page = null } =
     range = el('input', { type: 'text', placeholder: 'f.eks. 1-3, 7', class: 'range-input', hidden: true });
     pagesSel.addEventListener('change', () => { range.hidden = pagesSel.value !== 'range'; if (!range.hidden) range.focus(); });
   }
-  const syncDialog = () => { for (const c of [printer, copies, duplex, color, paper]) c.disabled = showDialog.checked; };
+  const syncDialog = () => { if (isWeb()) return; for (const c of [printer, copies, duplex, color, paper]) c.disabled = showDialog.checked; };
   showDialog.addEventListener('change', syncDialog);
   syncDialog();
 
   const node = el('div', { class: 'form-grid' },
-    printers.length ? field('Skriver', printer) : el('p', { class: 'error' }, 'Fant ingen skrivere. Du kan likevel bruke Windows-dialogen.'),
+    isWeb() ? el('p', { class: 'muted span2' }, 'Skriver og tosidig utskrift velger du i nettleserens utskriftsvindu, som åpnes når du trykker «Skriv ut».')
+      : printers.length ? field('Skriver', printer) : el('p', { class: 'error' }, 'Fant ingen skrivere. Du kan likevel bruke Windows-dialogen.'),
     withPages ? field('Sider', el('div', { class: 'inline' }, pagesSel, range)) : null,
     field('Eksemplarer', copies),
-    field('Tosidig', duplex),
+    isWeb() ? null : field('Tosidig', duplex),
     field('Farge', color),
     field('Papir', paper),
     field('Skalering', fit),
     field('Kvalitet', quality),
     el('label', { class: 'check span2' }, autoRotate, 'Roter liggende sider automatisk'),
-    el('label', { class: 'check span2' }, showDialog, 'Bruk Windows sin utskriftsdialog i stedet'));
+    isWeb() ? null : el('label', { class: 'check span2' }, showDialog, 'Bruk Windows sin utskriftsdialog i stedet'));
 
   return {
     node,
@@ -103,7 +108,7 @@ export async function openPrint(app, tab, { page = null } = {}) {
       const t = toast(`Skriver ut ${tab.name} …`, { timeout: 0 });
       const r = await window.api.printJob({ data, name: tab.name, options });
       t.remove();
-      if (r.ok) toast(options.showDialog ? 'Utskrift fullført' : `Sendt til ${options.deviceName}`, { type: 'success' });
+      if (r.ok) toast(isWeb() ? 'Utskriften er sendt til nettleseren' : options.showDialog ? 'Utskrift fullført' : `Sendt til ${options.deviceName}`, { type: 'success' });
       else toast(`Utskrift feilet: ${r.error}`, { type: 'error', timeout: 9000 });
     } catch (err) {
       toast(`Utskrift feilet: ${err.message}`, { type: 'error', timeout: 9000 });
@@ -251,6 +256,33 @@ export async function openBatchPrint(app) {
     for (const f of files) { f.state = 'queued'; f.status = 'I kø'; }
     render();
     let ok = 0, fail = 0;
+    if (isWeb()) {
+      // Nettleseren kan bare åpne én utskriftsdialog om gangen: slå filene sammen til én jobb.
+      const merged = await PDFDocument.create();
+      for (const f of files) {
+        if (stop) break;
+        f.state = 'busy'; f.status = 'Legger til …'; render();
+        try {
+          const data = f.tab && app.tabs.includes(f.tab) ? await f.tab.getBytes() : await window.api.readFile(f.path);
+          const src = await PDFDocument.load(data, { ignoreEncryption: true });
+          for (const pg of await merged.copyPages(src, src.getPageIndices())) merged.addPage(pg);
+          f.state = 'ok'; f.status = 'Med i utskriften'; ok++;
+        } catch (err) {
+          f.state = 'error'; f.status = `Feil: ${err.message}`; fail++;
+        }
+        render();
+      }
+      if (ok && !stop) {
+        const r = await window.api.printJob({ data: await merged.save(), name: 'Masseutskrift', options });
+        if (!r.ok) toast(`Utskrift feilet: ${r.error}`, { type: 'error', timeout: 9000 });
+      }
+      running = false;
+      startBtn.disabled = false;
+      closeBtn.textContent = 'Lukk';
+      render();
+      if (fail) toast(`${fail} fil${fail === 1 ? '' : 'er'} kunne ikke tas med`, { type: 'error', timeout: 8000 });
+      return;
+    }
     for (const f of files) {
       if (stop) { f.status = 'Stoppet'; f.state = 'none'; continue; }
       f.state = 'busy'; f.status = 'Skriver ut …'; render();

@@ -1,0 +1,13 @@
+{
+  "name": "PDF-leser",
+  "short_name": "PDF-leser",
+  "description": "Les, marker, sladd, slå sammen, del opp og OCR-behandle PDF-er. Alt skjer i nettleseren.",
+  "lang": "nb",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f3f4",
+  "theme_color": "#2563eb",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }],
+  "file_handlers": [{ "action": "./", "accept": { "application/pdf": [".pdf"] } }]
+}
