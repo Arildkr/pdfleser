@@ -1,8 +1,17 @@
 # PDF-leser
 
-En PDF-leser for Windows uten reklame. Bygget med Electron, pdf.js (Mozilla), pdf-lib, Tesseract OCR og MuPDF.
+En gratis PDF-leser for Windows, uten reklame og uten betalingsmur. Bygget med Electron, pdf.js (Mozilla),
+pdf-lib, Tesseract OCR og MuPDF.
 
-## Kom i gang
+## Last ned
+
+Hent `PDF-leser Setup <versjon>.exe` under [Releases](https://github.com/Arildkr/pdfleser/releases/latest)
+og kjør den. Installasjonsprogrammet er ikke kodesignert, så Windows viser «Windows beskyttet PC-en».
+Trykk **Flere opplysninger → Kjør likevel**.
+
+Laget av [AK-Kreativ](https://ak-kreativ.no). Kontakt: post@ak-kreativ.no
+
+## Bygge selv
 
 ```
 npm install
@@ -65,8 +74,8 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 - Krypterte/låste PDF-er kan leses og markeres, men ikke organiseres, slås sammen eller deles opp.
 - Stryk over/understrek kan ikke angres med Ctrl+Z (slett dem med høyreklikk i stedet).
 
-## Lisenser
+## Lisens
 
-MuPDF (npm-pakken `mupdf`, brukt til sladding) er lisensiert under AGPL-3.0. Det går fint for privat
-bruk. Skal appen distribueres til andre, må kildekoden også gjøres tilgjengelig under AGPL, eller så
-må sladdingen bytte motor (eller man kjøper en kommersiell lisens fra Artifex).
+PDF-leser er fri programvare under **GNU Affero General Public License v3.0 eller nyere**
+(se [LICENSE](LICENSE)), fordi sladdingen bruker MuPDF (AGPL-3.0). Andre biblioteker: pdf.js og
+tesseract.js (Apache-2.0), pdf-lib (MIT), Inter (SIL OFL).

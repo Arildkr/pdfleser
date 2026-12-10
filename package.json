@@ -13,7 +13,10 @@
     "uninstall-local": "node scripts/install-local.mjs --uninstall",
     "dist": "vite build && electron-builder --win"
   },
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
+  "author": "AK-Kreativ <post@ak-kreativ.no>",
+  "homepage": "https://ak-kreativ.no/planlegging/",
+  "repository": "github:Arildkr/pdfleser",
   "dependencies": {
     "mupdf": "^1.28.6",
     "tesseract.js": "^7.0.0"
