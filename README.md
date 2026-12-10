@@ -5,7 +5,7 @@ pdf-lib, Tesseract OCR og MuPDF.
 
 ## Last ned
 
-Hent `PDF-leser Setup <versjon>.exe` under [Releases](https://github.com/Arildkr/pdfleser/releases/latest)
+Hent `PDF-leser-Setup.exe` under [Releases](https://github.com/Arildkr/pdfleser/releases/latest)
 og kjør den. Installasjonsprogrammet er ikke kodesignert, så Windows viser «Windows beskyttet PC-en».
 Trykk **Flere opplysninger → Kjør likevel**.
 

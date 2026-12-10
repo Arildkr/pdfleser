@@ -74,7 +74,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- Tittellinje med faner ---------- */
 #titlebar { display: flex; align-items: flex-end; gap: 6px; height: 46px; padding: 0 10px 0 14px; background: var(--titlebar); }
-.brand-mark { align-self: center; width: 26px; height: 26px; border-radius: 7px; background: var(--accent-fill); color: #fff; display: grid; place-items: center; flex: none; margin-right: 6px; }
+.brand-mark { align-self: center; width: 30px; height: 30px; display: grid; place-items: center; flex: none; margin-right: 6px; }
+.brand-mark svg { display: block; }
 #tabbar { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; scrollbar-width: none; height: 100%; }
 .tab {
   display: flex; align-items: center; gap: 8px; max-width: 240px; min-width: 120px; height: 38px;

@@ -51,7 +51,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     title: 'PDF-leser',
-    icon: path.join(__dirname, '..', 'dist', 'icon.png'),
+    icon: path.join(__dirname, '..', 'dist', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1f22' : '#f3f3f4',
     autoHideMenuBar: false,
     webPreferences: {
