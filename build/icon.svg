@@ -1,19 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3b7bf6"/>
-      <stop offset="1" stop-color="#1d4fd0"/>
-    </linearGradient>
-  </defs>
-  <rect x="16" y="16" width="480" height="480" rx="108" fill="#2563eb"/>
-  <!-- Ark med brettet hjørne -->
-  <path d="M146 92h160l84 84v236a24 24 0 0 1-24 24H146a24 24 0 0 1-24-24V116a24 24 0 0 1 24-24z" fill="#ffffff"/>
-  <path d="M306 92v60a24 24 0 0 0 24 24h60z" fill="#c9d8fb"/>
-  <!-- Tekstlinjer -->
-  <rect x="164" y="214" width="184" height="18" rx="9" fill="#c3cad6"/>
-  <rect x="164" y="300" width="184" height="18" rx="9" fill="#c3cad6"/>
-  <rect x="164" y="343" width="120" height="18" rx="9" fill="#c3cad6"/>
+  <!-- Bunn med kant og lys overkant -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#1d52cf"/>
+  <rect x="26" y="24" width="460" height="462" rx="104" fill="#2563eb"/>
+    <!-- Skygge under arket -->
+  <path d="M170 116h132l78 78v226a22 22 0 0 1-22 22H170a22 22 0 0 1-22-22V138a22 22 0 0 1 22-22z" fill="#0b2a7a" opacity="0.10" transform="translate(4 16)"/>
+  <path d="M170 116h132l78 78v226a22 22 0 0 1-22 22H170a22 22 0 0 1-22-22V138a22 22 0 0 1 22-22z" fill="#0b2a7a" opacity="0.14" transform="translate(2 8)"/>
+  <!-- Ark -->
+  <path d="M170 116h132l78 78v226a22 22 0 0 1-22 22H170a22 22 0 0 1-22-22V138a22 22 0 0 1 22-22z" fill="#ffffff"/>
+  <!-- Brettet hjørne -->
+  <path d="M302 116v52a26 26 0 0 0 26 26h52z" fill="#dfe5ee"/>
+  <path d="M302 116v52a26 26 0 0 0 26 26h52l-6-6h-46a20 20 0 0 1-20-20v-46z" fill="#c4ccd9" opacity="0.6"/>
+  <!-- PDF-bånd: bakside som bretter rundt kanten -->
+  <path d="M148 214h-10a17 17 0 0 0 0 34h10z" fill="#133f9e"/>
+  <rect x="121" y="166" width="147" height="66" rx="14" fill="#1d5ae0"/>
+  <rect x="121" y="166" width="147" height="10" rx="5" fill="#ffffff" opacity="0.14"/>
+  <text x="194" y="214" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="40" fill="#ffffff">PDF</text>
   <!-- Overstrykning -->
-  <rect x="152" y="246" width="208" height="40" rx="8" fill="#ffd84d"/>
-  <rect x="164" y="257" width="150" height="18" rx="9" fill="#5b4a10" opacity="0.55"/>
+  <rect x="174" y="268" width="176" height="30" rx="8" fill="#ffbe1a"/>
+  <rect x="184" y="276" width="156" height="14" rx="6" fill="#b5860a" opacity="0.6"/>
+  <!-- Tekstlinjer -->
+  <rect x="184" y="318" width="156" height="12" rx="5" fill="#c6cbd3"/>
+  <rect x="184" y="348" width="156" height="12" rx="5" fill="#c6cbd3"/>
+  <rect x="184" y="378" width="100" height="12" rx="5" fill="#c6cbd3"/>
 </svg>
