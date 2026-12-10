@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   folderDialog: (title) => ipcRenderer.invoke('dialog:folder', title),
   confirm: (opts) => ipcRenderer.invoke('dialog:confirm', opts),
   readFile: (p) => ipcRenderer.invoke('fs:read', p),
+  peekFile: (p) => ipcRenderer.invoke('fs:peek', p),
   writeFile: (p, data) => ipcRenderer.invoke('fs:write', p, data),
   stat: (p) => ipcRenderer.invoke('fs:stat', p),
   watchFiles: (paths) => ipcRenderer.send('fs:watch', paths),

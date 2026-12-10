@@ -214,6 +214,12 @@ ipcMain.handle('fs:read', async (_e, file) => {
   return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 });
 
+// Les uten å legge filen øverst i «Nylig åpnet» (forsidebilder på startskjermen).
+ipcMain.handle('fs:peek', async (_e, file) => {
+  const buf = await fs.readFile(file);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+});
+
 ipcMain.handle('fs:write', async (_e, file, data) => {
   // Skriv til midlertidig fil først, så en feil midt i ikke ødelegger originalen.
   const tmp = file + '.lagrer-' + process.pid;

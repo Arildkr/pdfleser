@@ -10,15 +10,19 @@
 <body>
   <div id="app">
     <header id="chrome">
-      <div id="tabbar"></div>
+      <div id="titlebar">
+        <div class="brand-mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M9 13h6"/></svg></div>
+        <div id="tabbar"></div>
+        <div class="title-actions"><button id="btn-theme" class="title-btn"></button></div>
+      </div>
       <div id="toolbar"></div>
       <div id="tooloptions" hidden></div>
     </header>
     <main id="stage">
       <div id="welcome"></div>
       <div id="findbar" hidden></div>
+      <div id="navpill"></div>
     </main>
-    <footer id="statusbar"></footer>
   </div>
   <div id="dropzone" hidden><div>Slipp PDF-filer her for å åpne dem</div></div>
   <div id="toasts"></div>

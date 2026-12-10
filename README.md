@@ -18,9 +18,11 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 
 ## Funksjoner
 
+- **Utseende:** faner i tittellinjen, samlet verktøygruppe, søkefelt alltid synlig, og en flytende linje
+  nederst med sidetall, zoom og visningsvalg. Skrift: Inter (følger med appen).
 - **Visning:** faner, miniatyrer, bokmerker, vedlegg, zoom (Ctrl+hjul, tilpass bredde/side), rotering,
   kontinuerlig / én side / vannrett / rutenett, oppslag med to sider, lesemoduser (natt, sepia, gråtoner),
-  lyst/mørkt tema, presentasjon (F5), fullskjerm, husker side og zoom per fil.
+  lyst/mørkt tema (knappen øverst til høyre bytter med ett klikk), presentasjon (F5), fullskjerm, husker side og zoom per fil.
 - **Merknader** i sidepanelet: alle merknader med sitert tekst, kommentar og forfatter. Klikk for å
   hoppe dit, søppelbøtte for å slette.
 - **Søk** med treffteller, store/små bokstaver, hele ord og aksenter.

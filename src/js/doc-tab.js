@@ -213,7 +213,7 @@ export class DocTab {
   setSidePanel(which) {
     this.sidePanel = which;
     this.sideTabs.replaceChildren(
-      this.sideTabButton('thumbs', 'grid', 'Miniatyrer'),
+      this.sideTabButton('thumbs', 'grid', 'Sider'),
       this.sideTabButton('outline', 'bookmark', 'Bokmerker'),
       this.sideTabButton('annots', 'note', 'Merknader'),
       this.hasAttachments ? this.sideTabButton('attach', 'file', 'Vedlegg') : '',
