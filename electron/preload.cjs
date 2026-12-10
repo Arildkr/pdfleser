@@ -1,0 +1,40 @@
+// Trygg bro mellom brukergrensesnittet og hovedprosessen.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  openDialog: () => ipcRenderer.invoke('dialog:open'),
+  saveDialog: (defaultPath) => ipcRenderer.invoke('dialog:save', defaultPath),
+  folderDialog: (title) => ipcRenderer.invoke('dialog:folder', title),
+  confirm: (opts) => ipcRenderer.invoke('dialog:confirm', opts),
+  readFile: (p) => ipcRenderer.invoke('fs:read', p),
+  writeFile: (p, data) => ipcRenderer.invoke('fs:write', p, data),
+  stat: (p) => ipcRenderer.invoke('fs:stat', p),
+  exists: (p) => ipcRenderer.invoke('fs:exists', p),
+  reveal: (p) => ipcRenderer.send('shell:reveal', p),
+  openFolder: (p) => ipcRenderer.send('shell:open-folder', p),
+  pathForFile: (file) => webUtils.getPathForFile(file),
+  getSettings: () => ipcRenderer.invoke('store:get'),
+  setSetting: (k, v) => ipcRenderer.send('store:set', k, v),
+  setRecent: (list) => ipcRenderer.send('store:recent', list),
+  setTitle: (t) => ipcRenderer.send('window:title', t),
+  setFullScreen: (on) => ipcRenderer.send('window:fullscreen', on),
+  pendingFiles: () => ipcRenderer.invoke('app:pending-files'),
+  closeOk: () => ipcRenderer.send('app:close-ok'),
+  onBeforeClose: (fn) => ipcRenderer.on('app:before-close', () => fn()),
+  onCommand: (fn) => ipcRenderer.on('cmd', (_e, cmd, arg) => fn(cmd, arg)),
+
+  printers: () => ipcRenderer.invoke('print:printers'),
+  printJob: (job) => ipcRenderer.invoke('print:job', job),
+  // Brukes bare av utskriftsvinduet:
+  onPrintLoad: (fn) => ipcRenderer.on('print:load', (_e, job) => fn(job)),
+  printRendered: (id, err) => ipcRenderer.send('print:rendered', id, err || null),
+
+  ocrInit: (langs) => ipcRenderer.invoke('ocr:init', langs),
+  ocrPage: (png, dpi) => ipcRenderer.invoke('ocr:page', png, dpi),
+  ocrEnd: () => ipcRenderer.invoke('ocr:end'),
+  onOcrProgress: (fn) => {
+    const h = (_e, m) => fn(m);
+    ipcRenderer.on('ocr:progress', h);
+    return () => ipcRenderer.removeListener('ocr:progress', h);
+  },
+});

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b7bf6"/>
+      <stop offset="1" stop-color="#1d4fd0"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#2563eb"/>
+  <!-- Ark med brettet hjørne -->
+  <path d="M146 92h160l84 84v236a24 24 0 0 1-24 24H146a24 24 0 0 1-24-24V116a24 24 0 0 1 24-24z" fill="#ffffff"/>
+  <path d="M306 92v60a24 24 0 0 0 24 24h60z" fill="#c9d8fb"/>
+  <!-- Tekstlinjer -->
+  <rect x="164" y="214" width="184" height="18" rx="9" fill="#c3cad6"/>
+  <rect x="164" y="300" width="184" height="18" rx="9" fill="#c3cad6"/>
+  <rect x="164" y="343" width="120" height="18" rx="9" fill="#c3cad6"/>
+  <!-- Overstrykning -->
+  <rect x="152" y="246" width="208" height="40" rx="8" fill="#ffd84d"/>
+  <rect x="164" y="257" width="150" height="18" rx="9" fill="#5b4a10" opacity="0.55"/>
+</svg>

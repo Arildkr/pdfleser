@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: ws://localhost:*; worker-src 'self' blob:">
+  <title>Utskrift</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: white; }
+    .sheet { box-sizing: border-box; display: flex; align-items: center; justify-content: center; overflow: hidden; break-after: page; page-break-after: always; }
+    .sheet:last-child { break-after: auto; page-break-after: auto; }
+    .sheet img { display: block; }
+  </style>
+  <style id="page-style"></style>
+</head>
+<body>
+  <div id="sheets"></div>
+  <script type="module" src="./js/print-page.js"></script>
+</body>
+</html>

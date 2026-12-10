@@ -1,0 +1,900 @@
+// App-skall: faner, verktøylinje, søk, visningsvalg, markeringsverktøy og kommandoer.
+import 'pdfjs-dist/web/pdf_viewer.css';
+import { ScrollMode, SpreadMode } from 'pdfjs-dist/web/pdf_viewer.mjs';
+import { pdfjsLib } from './pdfjs.js';
+import { DocTab } from './doc-tab.js';
+import { el, $, icon, toast, modal, button, prompt, popupMenu, basename, closePopups } from './ui.js';
+import { openOrganizer, openMerge, openSplit, openExtract, pageOp, addTextMarkup, removeAnnotation } from './tools/pages.js';
+import { openOcr } from './tools/ocr.js';
+import { openPrint, openBatchPrint } from './tools/print.js';
+import { openProperties } from './tools/properties.js';
+
+const { AnnotationEditorType: AET, AnnotationEditorParamsType: AEP } = pdfjsLib;
+
+const ZOOM_PRESETS = [
+  ['auto', 'Automatisk'], ['page-fit', 'Hel side'], ['page-width', 'Sidebredde'], ['page-actual', 'Faktisk størrelse'],
+  ['0.5', '50 %'], ['0.75', '75 %'], ['1', '100 %'], ['1.25', '125 %'], ['1.5', '150 %'], ['2', '200 %'], ['3', '300 %'], ['4', '400 %'],
+];
+
+const TOOLS = [
+  { mode: AET.NONE, key: 'select', icon: 'cursor', label: 'Velg og les', hint: 'Merk tekst, følg lenker' },
+  { mode: AET.HIGHLIGHT, key: 'highlight', icon: 'highlighter', label: 'Overstrykning', hint: 'Merk tekst for å overstryke den, eller dra fritt over bilder' },
+  { mode: AET.INK, key: 'ink', icon: 'pen', label: 'Tegn', hint: 'Tegn på siden med penn' },
+  { mode: AET.FREETEXT, key: 'text', icon: 'text', label: 'Tekst', hint: 'Klikk på siden for å skrive en tekstboks' },
+  { mode: AET.STAMP, key: 'image', icon: 'image', label: 'Bilde/stempel', hint: 'Sett inn et bilde, f.eks. en signatur' },
+];
+
+class App {
+  constructor() {
+    this.tabs = [];
+    this.active = null;
+    this.settings = {};
+    this.tool = AET.NONE;
+    this.toolParams = { highlightColor: '#FFFF98', highlightThickness: 12, inkColor: '#E0242B', inkThickness: 2, inkOpacity: 1, textColor: '#000000', textSize: 12 };
+    this.findOpts = { caseSensitive: false, entireWord: false, highlightAll: true, matchDiacritics: false };
+  }
+
+  async init() {
+    this.settings = await window.api.getSettings();
+    this.settings.positions ||= {};
+    Object.assign(this.toolParams, this.settings.toolParams || {});
+    this.applyTheme();
+    this.buildToolbar();
+    this.buildFindbar();
+    this.renderTabs();
+    this.renderWelcome();
+    this.updateUi();
+    this.bindGlobalEvents();
+
+    window.api.onCommand((cmd, arg) => this.command(cmd, arg));
+    window.api.onBeforeClose(() => this.requestQuit());
+    this.applySidebarWidth();
+    const pending = await window.api.pendingFiles();
+    const restore = this.settings.restoreSession !== false ? (this.settings.session?.paths || []) : [];
+    const restorable = [];
+    for (const p of restore) if (await window.api.exists(p)) restorable.push(p);
+    const all = [...restorable, ...pending.filter((p) => !restorable.some((r) => r.toLowerCase() === p.toLowerCase()))];
+    if (all.length) {
+      await this.openPaths(all);
+      // Ved gjenoppretting: gå til fanen som var aktiv, med mindre en ny fil ble åpnet.
+      const act = this.settings.session?.active;
+      if (!pending.length && act) {
+        const t = this.tabs.find((x) => x.path === act);
+        if (t) this.activate(t);
+      }
+    }
+  }
+
+  applySidebarWidth() {
+    const w = Math.min(480, Math.max(160, this.settings.sidebarWidth || 210));
+    document.body.style.setProperty('--sidebar-w', `${w}px`);
+  }
+
+  startSidebarResize(e, tab) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const start = this.settings.sidebarWidth || 210;
+    document.body.classList.add('resizing');
+    const move = (ev) => {
+      this.settings.sidebarWidth = Math.min(480, Math.max(160, start + ev.clientX - startX));
+      this.applySidebarWidth();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing');
+      this.set('sidebarWidth', this.settings.sidebarWidth);
+      for (const t of this.tabs) t.renderAllThumbsAgain();
+      tab.viewer.update();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  // ---------- Innstillinger ----------
+  set(key, value) {
+    this.settings[key] = value;
+    window.api.setSetting(key, value);
+  }
+  savedPosition(path) {
+    return path ? this.settings.positions[path] : null;
+  }
+  rememberPosition(tab) {
+    if (!tab?.path || !tab.viewer?.pdfDocument) return;
+    const p = this.settings.positions;
+    p[tab.path] = tab.viewState();
+    const keys = Object.keys(p);
+    if (keys.length > 200) for (const k of keys.slice(0, keys.length - 200)) delete p[k];
+    window.api.setSetting('positions', p);
+  }
+
+  applyTheme() {
+    const theme = this.settings.theme || 'system';
+    const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.read = this.settings.readMode || 'normal';
+  }
+
+  applyViewSettings(tab) {
+    if (!tab?.viewer?.pdfDocument) return;
+    const sm = this.settings.scrollMode ?? ScrollMode.VERTICAL;
+    const sp = this.settings.spreadMode ?? SpreadMode.NONE;
+    if (!this.presenting) {
+      if (tab.viewer.scrollMode !== sm) tab.viewer.scrollMode = sm;
+      if (tab.viewer.spreadMode !== sp) tab.viewer.spreadMode = sp;
+    }
+  }
+
+  // ---------- Åpne filer ----------
+  async openDialog() {
+    const paths = await window.api.openDialog();
+    if (paths.length) this.openPaths(paths);
+  }
+
+  async openPaths(paths) {
+    let last = null;
+    for (const p of paths) {
+      const existing = this.tabs.find((t) => t.path && t.path.toLowerCase() === p.toLowerCase());
+      if (existing) { last = existing; continue; }
+      try {
+        const bytes = await window.api.readFile(p);
+        last = await this.openBytes(bytes, { path: p, activate: false });
+      } catch (err) {
+        console.error(err);
+        toast(`Kunne ikke åpne ${basename(p)}: ${err.message}`, { type: 'error', timeout: 8000 });
+      }
+    }
+    if (last) this.activate(last);
+  }
+
+  async openBytes(bytes, { path = null, name, activate = true, dirty = false } = {}) {
+    const tab = new DocTab(this, { path, name, bytes });
+    try {
+      await tab.load(bytes);
+    } catch (err) {
+      await tab.destroy();
+      throw err;
+    }
+    tab.structureDirty = dirty;
+    this.tabs.push(tab);
+    $('#stage').append(tab.el);
+    tab.el.hidden = true;
+    if (activate) this.activate(tab); else this.renderTabs();
+    return tab;
+  }
+
+  askPassword(name, wrong) {
+    return prompt(wrong ? 'Feil passord' : 'Passordbeskyttet dokument', `«${name}» krever passord for å åpnes:`, '').then((v) => v);
+  }
+
+  // ---------- Faner ----------
+  activate(tab) {
+    if (this.active && this.active !== tab) {
+      this.rememberPosition(this.active);
+      this.active.el.hidden = true;
+    }
+    this.active = tab;
+    if (tab) {
+      tab.el.hidden = false;
+      if (tab.pendingInit) { const f = tab.pendingInit; tab.pendingInit = null; f(); }
+      this.applyViewSettings(tab);
+      this.applyToolToTab(tab);
+      setTimeout(() => tab.viewer.update(), 0);
+      tab.container.focus({ preventScroll: true });
+      if (this.findOpen && $('#find-input').value) this.runFind('');
+    }
+    this.renderTabs();
+    this.updateUi();
+  }
+
+  async closeTab(tab = this.active) {
+    if (!tab) return true;
+    if (tab.dirty) {
+      const r = await window.api.confirm({
+        message: `Vil du lagre endringene i «${tab.name}»?`,
+        detail: 'Endringene går tapt hvis du ikke lagrer.',
+        buttons: ['Lagre', 'Ikke lagre', 'Avbryt'],
+      });
+      if (r === 2) return false;
+      if (r === 0 && !(await tab.save())) return false;
+    }
+    this.rememberPosition(tab);
+    const i = this.tabs.indexOf(tab);
+    this.tabs.splice(i, 1);
+    await tab.destroy();
+    if (this.active === tab) {
+      this.active = null;
+      const next = this.tabs[Math.min(i, this.tabs.length - 1)];
+      if (next) this.activate(next);
+    }
+    this.renderTabs();
+    this.updateUi();
+    return true;
+  }
+
+  async requestQuit() {
+    this.set('session', { paths: this.tabs.filter((t) => t.path).map((t) => t.path), active: this.active?.path || null });
+    for (const tab of [...this.tabs]) {
+      if (tab.dirty) this.activate(tab);
+      if (!(await this.closeTab(tab))) return;
+    }
+    window.api.closeOk();
+  }
+
+  renderTabs() {
+    const bar = $('#tabbar');
+    bar.replaceChildren();
+    for (const tab of this.tabs) {
+      const t = el('div', {
+        class: `tab ${tab === this.active ? 'active' : ''} ${tab.dirty ? 'dirty' : ''}`,
+        title: tab.path || tab.name,
+        draggable: 'true',
+        onmousedown: (e) => { if (e.button === 1) { e.preventDefault(); this.closeTab(tab); } },
+        onclick: () => this.activate(tab),
+      },
+      el('span', { class: 'tab-icon', html: icon('file', 14) }),
+      el('span', { class: 'tab-name' }, tab.displayName),
+      el('span', { class: 'tab-dot', title: 'Ulagrede endringer' }),
+      el('button', { class: 'tab-close', title: 'Lukk (Ctrl+W)', onclick: (e) => { e.stopPropagation(); this.closeTab(tab); }, html: icon('x', 14) }));
+      // Dra faner for å endre rekkefølge.
+      t.addEventListener('dragstart', (e) => { this.dragTab = tab; e.dataTransfer.effectAllowed = 'move'; });
+      t.addEventListener('dragover', (e) => { if (this.dragTab) { e.preventDefault(); } });
+      t.addEventListener('drop', (e) => {
+        if (!this.dragTab || this.dragTab === tab) return;
+        e.preventDefault(); e.stopPropagation();
+        const from = this.tabs.indexOf(this.dragTab);
+        this.tabs.splice(from, 1);
+        this.tabs.splice(this.tabs.indexOf(tab) + (from <= this.tabs.indexOf(tab) ? 1 : 0), 0, this.dragTab);
+        this.dragTab = null;
+        this.renderTabs();
+      });
+      t.addEventListener('dragend', () => { this.dragTab = null; });
+      bar.append(t);
+    }
+    bar.append(el('button', { class: 'tab-new', title: 'Åpne fil (Ctrl+O)', onclick: () => this.openDialog(), html: icon('plus', 16) }));
+    $('#welcome').hidden = this.tabs.length > 0;
+    if (!this.tabs.length) this.renderWelcome();
+  }
+
+  async renderWelcome() {
+    const w = $('#welcome');
+    const s = await window.api.getSettings();
+    const recent = [];
+    for (const p of s.recent || []) {
+      if (recent.length >= 12) break;
+      if (await window.api.exists(p)) recent.push(p);
+    }
+    const action = (ic, title, text, run) => el('button', { class: 'welcome-card', onclick: run },
+      el('span', { class: 'welcome-card-icon', html: icon(ic, 22) }),
+      el('span', { class: 'welcome-card-text' }, el('strong', {}, title), el('span', {}, text)));
+    const folderOf = (p) => {
+      const parts = p.split(/[\\/]/); parts.pop();
+      return parts.slice(-2).join(' › ');
+    };
+    w.replaceChildren(el('div', { class: 'welcome-inner' },
+      el('div', { class: 'welcome-head' },
+        el('img', { class: 'welcome-logo', src: './icon.png', alt: '' }),
+        el('div', {}, el('h1', {}, 'PDF-leser'), el('p', { class: 'muted' }, 'Åpne en fil, eller slipp PDF-er hvor som helst i vinduet.'))),
+      el('div', { class: 'welcome-cards' },
+        action('open', 'Åpne PDF', 'Ctrl+O', () => this.openDialog()),
+        action('merge', 'Slå sammen', 'Flere PDF-er til én', () => openMerge(this)),
+        action('print', 'Masseutskrift', 'Skriv ut mange filer', () => openBatchPrint(this))),
+      recent.length ? el('div', { class: 'recent' },
+        el('div', { class: 'recent-head' }, el('h3', {}, 'Nylig åpnet'),
+          el('button', { class: 'link', onclick: () => { window.api.setRecent([]); this.renderWelcome(); } }, 'Tøm listen')),
+        ...recent.map((p) => el('div', { class: 'recent-item', title: p, onclick: () => this.openPaths([p]) },
+          el('span', { class: 'recent-icon', html: icon('file', 16) }),
+          el('span', { class: 'recent-name' }, basename(p).replace(/\.pdf$/i, '')),
+          el('span', { class: 'recent-path' }, folderOf(p)),
+          el('button', { class: 'icon-btn recent-remove', title: 'Fjern fra listen', onclick: (e) => {
+            e.stopPropagation();
+            window.api.setRecent((s.recent || []).filter((x) => x !== p));
+            this.renderWelcome();
+          }, html: icon('x', 14) })))) : null));
+  }
+
+  // ---------- Verktøylinje ----------
+  tb(name, label, onclick, { id, cls = '' } = {}) {
+    return el('button', { class: `tb-btn ${cls}`, id, title: label, 'aria-label': label, onclick, html: icon(name) });
+  }
+
+  buildToolbar() {
+    const pageInput = el('input', { id: 'page-input', class: 'page-input', type: 'text', inputmode: 'numeric', title: 'Sidenummer (Ctrl+G)' });
+    pageInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { this.goToPage(pageInput.value); pageInput.blur(); }
+      if (e.key === 'Escape') { pageInput.blur(); this.updateUi(); }
+    });
+    pageInput.addEventListener('focus', () => pageInput.select());
+    pageInput.addEventListener('blur', () => this.updateUi());
+
+    const zoomSel = el('select', { id: 'zoom-select', class: 'zoom-select', title: 'Zoom' },
+      el('option', { value: 'custom', hidden: true, id: 'zoom-custom' }, ''),
+      ...ZOOM_PRESETS.map(([v, l]) => el('option', { value: v }, l)));
+    zoomSel.addEventListener('change', () => this.setZoom(zoomSel.value));
+
+    const toolBtns = TOOLS.map((t) => el('button', {
+      class: 'tb-btn tool-btn', 'data-tool': t.key, title: `${t.label} – ${t.hint}`, 'aria-label': t.label,
+      onclick: () => this.setTool(this.tool === t.mode && t.mode !== AET.NONE ? AET.NONE : t.mode),
+      html: icon(t.icon),
+    }));
+
+    $('#toolbar').replaceChildren(
+      el('div', { class: 'tb-group' },
+        this.tb('open', 'Åpne (Ctrl+O)', () => this.openDialog()),
+        this.tb('save', 'Lagre (Ctrl+S)', () => this.active?.save(), { id: 'btn-save', cls: 'needs-doc' }),
+        this.tb('print', 'Skriv ut (Ctrl+P)', () => this.command('print'), { cls: 'needs-doc' })),
+      el('div', { class: 'tb-sep doc-only' }),
+      el('div', { class: 'tb-group doc-only' },
+        this.tb('sidebar', 'Sidepanel (F4)', () => this.command('toggle-sidebar'), { id: 'btn-sidebar', cls: 'needs-doc' })),
+      el('div', { class: 'tb-group doc-only' },
+        this.tb('chevLeft', 'Forrige side', () => this.active?.viewer.previousPage(), { cls: 'needs-doc' }),
+        pageInput, el('span', { id: 'page-count', class: 'page-count' }),
+        this.tb('chevRight', 'Neste side', () => this.active?.viewer.nextPage(), { cls: 'needs-doc' })),
+      el('div', { class: 'tb-sep doc-only' }),
+      el('div', { class: 'tb-group doc-only' },
+        this.tb('minus', 'Zoom ut (Ctrl+-)', () => this.command('zoom-out'), { cls: 'needs-doc' }),
+        zoomSel,
+        this.tb('plus', 'Zoom inn (Ctrl++)', () => this.command('zoom-in'), { cls: 'needs-doc' })),
+      el('div', { class: 'tb-group' },
+        this.tb('rotateCcw', 'Roter mot klokka (Ctrl+Shift+R)', () => this.command('rotate', -90), { cls: 'needs-doc' }),
+        this.tb('rotateCw', 'Roter med klokka (Ctrl+R)', () => this.command('rotate', 90), { cls: 'needs-doc' }),
+        el('button', { class: 'tb-btn tb-text', id: 'btn-view', title: 'Visningsvalg', onclick: (e) => this.viewMenu(e.currentTarget), html: icon('view') + '<span>Visning</span>' + icon('chevDown', 14) })),
+      el('div', { class: 'tb-sep doc-only' }),
+      el('div', { class: 'tb-group tools-group doc-only' }, ...toolBtns,
+        this.tb('undo', 'Angre (Ctrl+Z)', () => this.command('undo'), { id: 'btn-undo', cls: 'needs-doc' }),
+        this.tb('redo', 'Gjør om (Ctrl+Y)', () => this.command('redo'), { id: 'btn-redo', cls: 'needs-doc' })),
+      el('div', { class: 'tb-spacer' }),
+      el('div', { class: 'tb-group' },
+        this.tb('search', 'Søk (Ctrl+F)', () => this.command('find'), { cls: 'needs-doc' }),
+        el('button', { class: 'tb-btn tb-text', title: 'Verktøy', onclick: (e) => this.toolsMenu(e.currentTarget), html: icon('tools') + '<span>Verktøy</span>' + icon('chevDown', 14) })),
+    );
+  }
+
+  viewMenu(anchor) {
+    const tab = this.active;
+    const sm = this.settings.scrollMode ?? ScrollMode.VERTICAL;
+    const sp = this.settings.spreadMode ?? SpreadMode.NONE;
+    const rm = this.settings.readMode || 'normal';
+    const th = this.settings.theme || 'system';
+    const setScroll = (v) => { this.set('scrollMode', v); for (const t of this.tabs) this.applyViewSettings(t); };
+    const setSpread = (v) => { this.set('spreadMode', v); for (const t of this.tabs) this.applyViewSettings(t); };
+    const setRead = (v) => { this.set('readMode', v); this.applyTheme(); };
+    const setTheme = (v) => { this.set('theme', v); this.applyTheme(); };
+    popupMenu(anchor, [
+      { header: 'Sideflyt' },
+      { label: 'Kontinuerlig rulling', checked: sm === ScrollMode.VERTICAL, run: () => setScroll(ScrollMode.VERTICAL) },
+      { label: 'Én side om gangen', checked: sm === ScrollMode.PAGE, run: () => setScroll(ScrollMode.PAGE) },
+      { label: 'Vannrett rulling', checked: sm === ScrollMode.HORIZONTAL, run: () => setScroll(ScrollMode.HORIZONTAL) },
+      { label: 'Rutenett (flyt)', checked: sm === ScrollMode.WRAPPED, run: () => setScroll(ScrollMode.WRAPPED) },
+      '-',
+      { header: 'Oppslag' },
+      { label: 'Enkeltsider', checked: sp === SpreadMode.NONE, run: () => setSpread(SpreadMode.NONE) },
+      { label: 'To sider (bok, oddetall til høyre)', checked: sp === SpreadMode.ODD, run: () => setSpread(SpreadMode.ODD) },
+      { label: 'To sider (forside alene)', checked: sp === SpreadMode.EVEN, run: () => setSpread(SpreadMode.EVEN) },
+      '-',
+      { header: 'Lesemodus (sidefarger)' },
+      { label: 'Normal', checked: rm === 'normal', run: () => setRead('normal') },
+      { label: 'Nattmodus (invertert)', checked: rm === 'night', run: () => setRead('night') },
+      { label: 'Sepia (varm)', checked: rm === 'sepia', run: () => setRead('sepia') },
+      { label: 'Gråtoner', checked: rm === 'gray', run: () => setRead('gray') },
+      '-',
+      { header: 'Apptema' },
+      { label: 'Følg Windows', checked: th === 'system', run: () => setTheme('system') },
+      { label: 'Lyst', checked: th === 'light', run: () => setTheme('light') },
+      { label: 'Mørkt', checked: th === 'dark', run: () => setTheme('dark') },
+      '-',
+      { header: 'Oppstart' },
+      { label: 'Åpne fanene fra forrige gang', checked: this.settings.restoreSession !== false, run: () => this.set('restoreSession', this.settings.restoreSession === false) },
+      '-',
+      { label: 'Presentasjon', hint: 'F5', disabled: !tab, run: () => this.command('presentation') },
+      { label: 'Fullskjerm', hint: 'F11', run: () => { this.fullscreen = !this.fullscreen; window.api.setFullScreen(this.fullscreen); } },
+    ]);
+  }
+
+  toolsMenu(anchor) {
+    const has = !!this.active;
+    popupMenu(anchor, [
+      { label: 'Organiser sider …', hint: 'Ctrl+Shift+O', disabled: !has, run: () => this.command('organize') },
+      { label: 'Slå sammen PDF-er …', hint: 'Ctrl+Shift+M', run: () => this.command('merge') },
+      { label: 'Del opp PDF …', disabled: !has, run: () => this.command('split') },
+      { label: 'Trekk ut sider …', disabled: !has, run: () => this.command('extract') },
+      '-',
+      { label: 'Gjenkjenn tekst (OCR) …', disabled: !has, run: () => this.command('ocr') },
+      '-',
+      { label: 'Skriv ut …', hint: 'Ctrl+P', disabled: !has, run: () => this.command('print') },
+      { label: 'Masseutskrift …', hint: 'Ctrl+Shift+P', run: () => this.command('batch-print') },
+      '-',
+      { label: 'Dokumentegenskaper …', hint: 'Ctrl+D', disabled: !has, run: () => this.command('properties') },
+      { label: 'Hurtigtaster', hint: 'F1', run: () => this.command('shortcuts') },
+    ]);
+  }
+
+  // ---------- Markeringsverktøy ----------
+  setTool(mode) {
+    this.tool = mode;
+    if (this.active) this.applyToolToTab(this.active);
+    this.updateUi();
+  }
+
+  applyToolToTab(tab) {
+    if (!tab?.viewer?.pdfDocument) return;
+    const p = this.toolParams;
+    tab.setEditorMode(this.tool);
+    // Standardverdier for nye markeringer.
+    tab.setEditorParam(AEP.HIGHLIGHT_COLOR, p.highlightColor);
+    tab.setEditorParam(AEP.HIGHLIGHT_THICKNESS, p.highlightThickness);
+    tab.setEditorParam(AEP.INK_COLOR, p.inkColor);
+    tab.setEditorParam(AEP.INK_THICKNESS, p.inkThickness);
+    tab.setEditorParam(AEP.INK_OPACITY, p.inkOpacity);
+    tab.setEditorParam(AEP.FREETEXT_COLOR, p.textColor);
+    tab.setEditorParam(AEP.FREETEXT_SIZE, p.textSize);
+    if (this.tool === AET.STAMP && this.stampRequested) {
+      this.stampRequested = false;
+      tab.setEditorParam(AEP.CREATE, undefined);
+    }
+  }
+
+  setToolParam(key, type, value) {
+    this.toolParams[key] = value;
+    this.set('toolParams', this.toolParams);
+    this.active?.setEditorParam(type, value);
+    this.renderToolOptions();
+  }
+
+  renderToolOptions() {
+    const box = $('#tooloptions');
+    const p = this.toolParams;
+    const swatches = (colors, current, key, type) => el('div', { class: 'swatches' },
+      ...colors.map(([name, c]) => el('button', {
+        class: `swatch ${current.toLowerCase() === c.toLowerCase() ? 'active' : ''}`, title: name, style: { background: c },
+        onclick: () => this.setToolParam(key, type, c),
+      })),
+      (() => {
+        const input = el('input', { type: 'color', value: current.length === 7 ? current : '#000000', title: 'Egendefinert farge' });
+        input.addEventListener('change', () => this.setToolParam(key, type, input.value));
+        return input;
+      })());
+    const range = (label, min, max, step, value, key, type, fmt = (v) => v) => {
+      const out = el('span', { class: 'range-val' }, fmt(value));
+      const input = el('input', { type: 'range', min, max, step, value });
+      input.addEventListener('input', () => { out.textContent = fmt(+input.value); });
+      input.addEventListener('change', () => this.setToolParam(key, type, +input.value));
+      return el('label', { class: 'range-field' }, el('span', {}, label), input, out);
+    };
+    const hlColors = [['Gul', '#FFFF98'], ['Grønn', '#53FFBC'], ['Blå', '#80EBFF'], ['Rosa', '#FFCBE6'], ['Rød', '#FF4F5F']];
+    const penColors = [['Svart', '#000000'], ['Rød', '#E0242B'], ['Blå', '#1F5FD1'], ['Grønn', '#1E8E3E'], ['Oransje', '#F28C28']];
+    let content = null;
+    if (this.tool === AET.HIGHLIGHT) {
+      content = [el('span', { class: 'opt-label' }, 'Overstrykning:'), swatches(hlColors, p.highlightColor, 'highlightColor', AEP.HIGHLIGHT_COLOR),
+        range('Tykkelse (frihånd)', 8, 24, 1, p.highlightThickness, 'highlightThickness', AEP.HIGHLIGHT_THICKNESS),
+        el('span', { class: 'opt-hint' }, 'Merk tekst for å overstryke. Dra over bilder/skannede sider for frihånd. Delete fjerner valgt markering.')];
+    } else if (this.tool === AET.INK) {
+      content = [el('span', { class: 'opt-label' }, 'Penn:'), swatches(penColors, p.inkColor, 'inkColor', AEP.INK_COLOR),
+        range('Tykkelse', 1, 20, 1, p.inkThickness, 'inkThickness', AEP.INK_THICKNESS),
+        range('Dekkevne', 0.1, 1, 0.05, p.inkOpacity, 'inkOpacity', AEP.INK_OPACITY, (v) => `${Math.round(v * 100)} %`)];
+    } else if (this.tool === AET.FREETEXT) {
+      content = [el('span', { class: 'opt-label' }, 'Tekst:'), swatches(penColors, p.textColor, 'textColor', AEP.FREETEXT_COLOR),
+        range('Størrelse', 6, 72, 1, p.textSize, 'textSize', AEP.FREETEXT_SIZE, (v) => `${v} pt`),
+        el('span', { class: 'opt-hint' }, 'Klikk på siden der teksten skal stå.')];
+    } else if (this.tool === AET.STAMP) {
+      content = [el('span', { class: 'opt-label' }, 'Bilde:'),
+        button('Velg bilde …', () => this.active?.setEditorParam(AEP.CREATE, undefined), { primary: true }),
+        el('span', { class: 'opt-hint' }, 'PNG, JPG, SVG eller WebP. Dra hjørnene for å endre størrelse.')];
+    }
+    box.hidden = !content || !this.active;
+    box.replaceChildren(...(content || []));
+  }
+
+  onEditorState(tab, details) {
+    if (tab !== this.active) return;
+    this.editorDetails = details;
+    $('#btn-undo').disabled = !details?.hasSomethingToUndo;
+    $('#btn-redo').disabled = !details?.hasSomethingToRedo;
+  }
+
+  onEditorModeChanged(tab, mode) {
+    // pdf.js kan selv bytte modus (f.eks. dobbeltklikk på en markering).
+    if (tab === this.active && mode !== this.tool && mode !== AET.DISABLE) {
+      this.tool = mode;
+      this.updateUi();
+    }
+  }
+
+  // ---------- Søk ----------
+  buildFindbar() {
+    const input = el('input', { id: 'find-input', type: 'search', placeholder: 'Søk i dokumentet', spellcheck: 'false' });
+    input.addEventListener('input', () => this.runFind(''));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); this.runFind('again', e.shiftKey); }
+      if (e.key === 'Escape') { e.preventDefault(); this.closeFind(); }
+    });
+    const opt = (key, label) => {
+      const cb = el('input', { type: 'checkbox', checked: this.findOpts[key] });
+      cb.addEventListener('change', () => {
+        this.findOpts[key] = cb.checked;
+        this.runFind(key === 'highlightAll' ? 'highlightallchange' : 'casesensitivitychange');
+      });
+      return el('label', { class: 'find-opt' }, cb, label);
+    };
+    $('#findbar').replaceChildren(
+      el('div', { class: 'find-row' },
+        input,
+        el('span', { id: 'find-count', class: 'find-count' }),
+        el('button', { class: 'icon-btn', title: 'Forrige (Shift+Enter)', onclick: () => this.runFind('again', true), html: icon('chevUp', 16) }),
+        el('button', { class: 'icon-btn', title: 'Neste (Enter)', onclick: () => this.runFind('again', false), html: icon('chevDown', 16) }),
+        el('button', { class: 'icon-btn', title: 'Lukk (Esc)', onclick: () => this.closeFind(), html: icon('x', 16) })),
+      el('div', { class: 'find-row find-opts' },
+        opt('highlightAll', 'Uthev alle'), opt('caseSensitive', 'Skill store/små'), opt('entireWord', 'Hele ord'), opt('matchDiacritics', 'Skill aksenter')));
+  }
+
+  openFind() {
+    if (!this.active) return;
+    this.findOpen = true;
+    $('#findbar').hidden = false;
+    const input = $('#find-input');
+    const sel = window.getSelection()?.toString().trim();
+    if (sel && sel.length < 100 && !sel.includes('\n')) { input.value = sel; this.runFind(''); }
+    input.focus();
+    input.select();
+  }
+
+  closeFind() {
+    this.findOpen = false;
+    $('#findbar').hidden = true;
+    $('#find-count').textContent = '';
+    for (const t of this.tabs) t.closeFind();
+    this.active?.container.focus();
+  }
+
+  runFind(type, findPrevious = false) {
+    const q = $('#find-input').value;
+    if (!this.active) return;
+    if (!q) { $('#find-count').textContent = ''; this.active.closeFind(); return; }
+    this.active.find(q, { type, findPrevious, ...this.findOpts });
+  }
+
+  onFindCount(tab, { current, total }) {
+    if (tab !== this.active) return;
+    $('#find-count').textContent = total ? `${current} av ${total}` : '';
+  }
+
+  onFindState(tab, state, matchesCount) {
+    if (tab !== this.active) return;
+    const c = $('#find-count');
+    $('#find-input').classList.toggle('notfound', state === 1);
+    if (state === 1) c.textContent = 'Ingen treff';
+    else if (state === 2) c.textContent = matchesCount?.total ? `Fortsetter … ${matchesCount.current} av ${matchesCount.total}` : 'Fortsetter fra start';
+    else if (matchesCount?.total) c.textContent = `${matchesCount.current} av ${matchesCount.total}`;
+  }
+
+  // ---------- Navigasjon og zoom ----------
+  goToPage(value) {
+    const tab = this.active;
+    if (!tab) return;
+    const v = String(value).trim();
+    let n = parseInt(v, 10);
+    if (String(n) !== v) {
+      const byLabel = tab.viewer.pageLabelToPageNumber?.(v);
+      if (byLabel) n = byLabel;
+    }
+    if (n >= 1 && n <= tab.pageCount) tab.viewer.currentPageNumber = n;
+    else toast(`Siden finnes ikke (1–${tab.pageCount})`, { type: 'error' });
+    tab.container.focus();
+  }
+
+  setZoom(value) {
+    const v = this.active?.viewer;
+    if (!v) return;
+    v.currentScaleValue = String(value);
+    this.updateUi();
+  }
+
+  // ---------- Presentasjon ----------
+  async togglePresentation() {
+    const tab = this.active;
+    if (!tab) return;
+    if (this.presenting) {
+      const prev = this.presenting;
+      this.presenting = null;
+      document.body.classList.remove('presenting');
+      window.api.setFullScreen(false);
+      tab.viewer.scrollMode = prev.scrollMode;
+      tab.viewer.spreadMode = prev.spreadMode;
+      setTimeout(() => { tab.viewer.currentScaleValue = prev.scale; tab.viewer.currentPageNumber = prev.page; }, 250);
+      return;
+    }
+    this.presenting = { scrollMode: tab.viewer.scrollMode, spreadMode: tab.viewer.spreadMode, scale: tab.viewer.currentScaleValue, page: tab.currentPage };
+    this.setTool(AET.NONE);
+    document.body.classList.add('presenting');
+    window.api.setFullScreen(true);
+    tab.viewer.scrollMode = ScrollMode.PAGE;
+    tab.viewer.spreadMode = SpreadMode.NONE;
+    const page = tab.currentPage;
+    setTimeout(() => { tab.viewer.currentScaleValue = 'page-fit'; tab.viewer.currentPageNumber = page; tab.container.focus(); }, 300);
+    toast('Presentasjon: piltaster/klikk for å bla, Esc for å avslutte', { timeout: 2500 });
+  }
+
+  // ---------- Status ----------
+  onTabState(tab) { if (tab === this.active) this.updateUi(); }
+  onDirtyChanged(tab) {
+    this.renderTabs();
+    if (tab === this.active) this.updateUi();
+  }
+
+  updateUi() {
+    const tab = this.active;
+    const has = !!tab?.viewer?.pdfDocument;
+    document.body.classList.toggle('has-doc', has);
+    document.body.classList.toggle('sidebar-open', this.settings.sidebarOpen !== false);
+    for (const b of document.querySelectorAll('.needs-doc, .tool-btn')) b.disabled = !has;
+    for (const b of document.querySelectorAll('.tool-btn')) b.classList.toggle('active', has && TOOLS.find((t) => t.key === b.dataset.tool)?.mode === this.tool);
+    $('#btn-sidebar').classList.toggle('active', this.settings.sidebarOpen !== false);
+    const pageInput = $('#page-input');
+    if (document.activeElement !== pageInput) pageInput.value = has ? (tab.viewer.currentPageLabel || tab.currentPage) : '';
+    $('#page-count').textContent = has ? `/ ${tab.pageCount}` : '';
+    const zs = $('#zoom-select');
+    if (has) {
+      const sv = tab.viewer.currentScaleValue;
+      const pct = `${Math.round(tab.viewer.currentScale * 100)} %`;
+      const preset = ZOOM_PRESETS.find(([v]) => v === String(sv));
+      const custom = $('#zoom-custom');
+      if (preset && isNaN(+preset[0])) { zs.value = preset[0]; }
+      else if (preset) { zs.value = preset[0]; }
+      else { custom.textContent = pct; zs.value = 'custom'; }
+    }
+    $('#btn-undo').disabled = !has || !this.editorDetails?.hasSomethingToUndo;
+    $('#btn-redo').disabled = !has || !this.editorDetails?.hasSomethingToRedo;
+    window.api.setTitle(has ? `${tab.dirty ? '• ' : ''}${tab.name} – PDF-leser` : 'PDF-leser');
+    this.renderToolOptions();
+    this.renderStatus();
+  }
+
+  renderStatus() {
+    const tab = this.active;
+    const sb = $('#statusbar');
+    if (!tab?.viewer?.pdfDocument) { sb.replaceChildren(el('span', { class: 'muted' }, 'Klar')); return; }
+    const toolInfo = TOOLS.find((t) => t.mode === this.tool);
+    sb.replaceChildren(...[
+      el('span', { class: 'sb-path', title: tab.path || '' }, tab.path || `${tab.name} (ikke lagret på disk)`),
+      tab.dirty ? el('span', { class: 'sb-dirty' }, 'Ulagrede endringer') : null,
+      el('span', { class: 'sb-spacer' }),
+      this.tool !== AET.NONE && toolInfo ? el('span', { class: 'sb-tool' }, toolInfo.label) : null,
+      el('span', {}, `Side ${tab.currentPage} av ${tab.pageCount}`),
+      el('span', {}, `${Math.round(tab.viewer.currentScale * 100)} %`),
+    ].filter(Boolean));
+  }
+
+  // ---------- Høyreklikkmenyer ----------
+  docContextMenu(e) {
+    const tab = this.active;
+    if (!tab?.viewer?.pdfDocument || this.presenting) return;
+    if (e.target.closest('input, textarea, [contenteditable="true"], .editToolbar')) return;
+    e.preventDefault();
+    const sel = window.getSelection();
+    const text = sel && !sel.isCollapsed && tab.container.contains(sel.anchorNode) ? sel.toString().trim() : '';
+    const pageDiv = e.target.closest('.page');
+    const pageNo = pageDiv ? +pageDiv.dataset.pageNumber : tab.currentPage;
+    // Merknad under pekeren (fra filen)?
+    const annot = document.elementsFromPoint(e.clientX, e.clientY)
+      .map((x) => x.closest?.('.annotationLayer section[data-annotation-id]')).find(Boolean);
+    const items = [];
+    if (text) {
+      const short = text.length > 28 ? text.slice(0, 26) + '…' : text;
+      items.push(
+        { label: 'Kopier', hint: 'Ctrl+C', run: () => navigator.clipboard.writeText(sel.toString()) },
+        '-',
+        { label: 'Overstryk', run: () => this.markSelection('highlight') },
+        { label: 'Stryk over', run: () => this.markSelection('strike') },
+        { label: 'Understrek', run: () => this.markSelection('underline') },
+        '-',
+        { label: `Søk etter «${short.replace(/\s+/g, ' ')}»`, run: () => { $('#find-input').value = text.replace(/\s+/g, ' '); this.openFind(); this.runFind(''); } },
+      );
+    } else {
+      items.push(
+        { label: 'Forrige side', disabled: tab.currentPage <= 1, run: () => tab.viewer.previousPage() },
+        { label: 'Neste side', disabled: tab.currentPage >= tab.pageCount, run: () => tab.viewer.nextPage() },
+        '-',
+        { label: 'Tilpass bredde', run: () => this.setZoom('page-width') },
+        { label: 'Hel side', run: () => this.setZoom('page-fit') },
+        '-',
+        { label: 'Merk all tekst på siden', run: () => {
+          const tl = tab.container.querySelector(`.page[data-page-number="${pageNo}"] .textLayer`);
+          if (tl) { const r = document.createRange(); r.selectNodeContents(tl); sel.removeAllRanges(); sel.addRange(r); }
+        } },
+        '-',
+        { header: `Side ${pageNo}` },
+        ...this.pageMenuItems(tab, pageNo),
+      );
+    }
+    if (annot) {
+      const type = [...annot.classList].find((c) => c.endsWith('Annotation'))?.replace('Annotation', '') || 'merknad';
+      const names = { strikeout: 'overstrykingen', underline: 'understrekingen', highlight: 'overstrykningen', squiggly: 'bølgestreken', text: 'notatet', freeText: 'tekstboksen', ink: 'tegningen', stamp: 'stempelet' };
+      if (!['link', 'widget', 'popup'].includes(type)) {
+        // Øverst, så man ikke treffer «Slett siden» ved et uhell.
+        items.unshift({ label: `Slett ${names[type] || 'merknaden'}`, run: () => removeAnnotation(tab, pageNo - 1, annot.dataset.annotationId) }, '-');
+      }
+    }
+    popupMenu({ x: e.clientX, y: e.clientY }, items);
+  }
+
+  pageMenuItems(tab, n) {
+    return [
+      { label: 'Roter siden med klokka', run: () => pageOp(this, tab, 'rotate-cw', n) },
+      { label: 'Roter siden mot klokka', run: () => pageOp(this, tab, 'rotate-ccw', n) },
+      { label: 'Dupliser siden', run: () => pageOp(this, tab, 'duplicate', n) },
+      { label: 'Sett inn tom side etter', run: () => pageOp(this, tab, 'blank-after', n) },
+      { label: 'Lagre siden som egen fil …', run: () => pageOp(this, tab, 'extract', n) },
+      { label: 'Skriv ut siden …', run: () => openPrint(this, tab, { page: n }) },
+      '-',
+      { label: 'Slett siden', disabled: tab.pageCount <= 1, run: () => pageOp(this, tab, 'delete', n) },
+    ];
+  }
+
+  thumbMenu(e, tab, n) {
+    popupMenu({ x: e.clientX, y: e.clientY }, [
+      { header: `Side ${n}` },
+      { label: 'Gå til siden', run: () => { tab.viewer.currentPageNumber = n; } },
+      '-',
+      ...this.pageMenuItems(tab, n),
+      '-',
+      { label: 'Organiser alle sider …', run: () => openOrganizer(this, tab) },
+    ]);
+  }
+
+  // Overstryk / stryk over / understrek markert tekst (fra høyreklikk eller hurtigtast).
+  markSelection(kind) {
+    const tab = this.active;
+    if (!tab) return;
+    if (kind === 'highlight') {
+      tab.editingAction('highlightSelection');
+      return;
+    }
+    const lines = tab.selectionLines(kind);
+    if (!lines.length) { toast('Merk tekst først', { type: 'error' }); return; }
+    window.getSelection().removeAllRanges();
+    addTextMarkup(tab, kind, lines, kind === 'strike' ? [0.86, 0.13, 0.13] : [0.12, 0.37, 0.82]);
+  }
+
+  // ---------- Globale hendelser ----------
+  bindGlobalEvents() {
+    $('#stage').addEventListener('contextmenu', (e) => { if (!e.target.closest('.thumb')) this.docContextMenu(e); });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+
+    // Dra og slipp filer.
+    let dragDepth = 0;
+    const dz = $('#dropzone');
+    const isFileDrag = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    window.addEventListener('dragenter', (e) => { if (!isFileDrag(e)) return; dragDepth++; dz.hidden = false; });
+    window.addEventListener('dragleave', (e) => { if (!isFileDrag(e)) return; if (--dragDepth <= 0) { dragDepth = 0; dz.hidden = true; } });
+    window.addEventListener('dragover', (e) => { if (isFileDrag(e)) e.preventDefault(); });
+    window.addEventListener('drop', (e) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      dragDepth = 0; dz.hidden = true;
+      if (document.querySelector('.modal-backdrop')) return; // dialoger håndterer egne slipp
+      const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter((p) => /\.pdf$/i.test(p));
+      if (paths.length) this.openPaths(paths);
+      else toast('Bare PDF-filer kan åpnes', { type: 'error' });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const tab = this.active;
+      const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+      if (document.querySelector('.modal-backdrop')) return;
+      if (e.key === 'Escape') {
+        if (this.presenting) { e.preventDefault(); this.togglePresentation(); return; }
+        if (this.findOpen && !typing) { this.closeFind(); return; }
+        if (this.tool !== AET.NONE && !typing) { this.setTool(AET.NONE); return; }
+      }
+      if (!tab || typing) return;
+      if (e.ctrlKey && e.key === 'Tab') {
+        e.preventDefault();
+        const i = this.tabs.indexOf(tab);
+        this.activate(this.tabs[(i + (e.shiftKey ? -1 : 1) + this.tabs.length) % this.tabs.length]);
+        return;
+      }
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const v = tab.viewer;
+      const pageMode = v.scrollMode === ScrollMode.PAGE || this.presenting;
+      const fitsVert = tab.container.scrollHeight <= tab.container.clientHeight + 2;
+      switch (e.key) {
+        case 'ArrowRight': if (pageMode || v.scrollMode === ScrollMode.VERTICAL && tab.container.scrollWidth <= tab.container.clientWidth + 2) { v.nextPage(); e.preventDefault(); } break;
+        case 'ArrowLeft': if (pageMode || v.scrollMode === ScrollMode.VERTICAL && tab.container.scrollWidth <= tab.container.clientWidth + 2) { v.previousPage(); e.preventDefault(); } break;
+        case 'ArrowDown': if (pageMode && fitsVert) { v.nextPage(); e.preventDefault(); } break;
+        case 'ArrowUp': if (pageMode && fitsVert) { v.previousPage(); e.preventDefault(); } break;
+        case 'PageDown': case ' ': if (pageMode) { v.nextPage(); e.preventDefault(); } break;
+        case 'PageUp': if (pageMode) { v.previousPage(); e.preventDefault(); } break;
+        case 'Home': v.currentPageNumber = 1; e.preventDefault(); break;
+        case 'End': v.currentPageNumber = tab.pageCount; e.preventDefault(); break;
+        default: break;
+      }
+    });
+
+    // I presentasjon: klikk venstre/høyre halvdel for å bla.
+    document.addEventListener('click', (e) => {
+      if (!this.presenting || !this.active || e.target.closest('a, .annotationLayer section')) return;
+      if (e.clientX > window.innerWidth / 2) this.active.viewer.nextPage(); else this.active.viewer.previousPage();
+    });
+
+    window.addEventListener('blur', closePopups);
+    window.addEventListener('resize', closePopups);
+    setInterval(() => this.rememberPosition(this.active), 15000);
+  }
+
+  // ---------- Kommandoer (fra meny, knapper og hurtigtaster) ----------
+  async command(cmd, arg) {
+    const tab = this.active;
+    const typing = document.activeElement?.closest?.('input, textarea, [contenteditable="true"]');
+    switch (cmd) {
+      case 'open': return this.openDialog();
+      case 'open-paths': return this.openPaths(arg);
+      case 'save': return tab?.save();
+      case 'save-as': return tab?.saveAs();
+      case 'close-tab': return this.closeTab();
+      case 'print': return tab && openPrint(this, tab);
+      case 'batch-print': return openBatchPrint(this);
+      case 'properties': return tab && openProperties(this, tab);
+      case 'reveal': return tab?.path && window.api.reveal(tab.path);
+      case 'undo':
+        if (typing) return document.execCommand('undo');
+        return tab?.editingAction('undo');
+      case 'redo':
+        if (typing) return document.execCommand('redo');
+        return tab?.editingAction('redo');
+      case 'find': return this.openFind();
+      case 'goto': {
+        const p = $('#page-input');
+        if (tab) { p.focus(); p.select(); }
+        return;
+      }
+      case 'zoom-in': return tab?.viewer.increaseScale();
+      case 'zoom-out': return tab?.viewer.decreaseScale();
+      case 'zoom': return this.setZoom(arg);
+      case 'rotate': if (tab) tab.viewer.pagesRotation = (tab.viewer.pagesRotation + arg + 360) % 360; return;
+      case 'toggle-sidebar':
+        this.set('sidebarOpen', this.settings.sidebarOpen === false);
+        this.updateUi();
+        setTimeout(() => this.active?.viewer.update(), 220);
+        return;
+      case 'presentation': return this.togglePresentation();
+      case 'organize': return tab && openOrganizer(this, tab);
+      case 'merge': return openMerge(this);
+      case 'split': return tab && openSplit(this, tab);
+      case 'extract': return tab && openExtract(this, tab);
+      case 'ocr': return tab && openOcr(this, tab);
+      case 'shortcuts': return this.showShortcuts();
+      case 'about': return this.showAbout();
+      default: console.warn('Ukjent kommando', cmd);
+    }
+  }
+
+  showShortcuts() {
+    const rows = [
+      ['Ctrl+O', 'Åpne'], ['Ctrl+S / Ctrl+Shift+S', 'Lagre / Lagre som'], ['Ctrl+W', 'Lukk fane'], ['Ctrl+Tab', 'Neste fane'],
+      ['Ctrl+P', 'Skriv ut'], ['Ctrl+Shift+P', 'Masseutskrift'], ['Ctrl+F', 'Søk'], ['Enter / Shift+Enter', 'Neste / forrige treff'],
+      ['Ctrl+G', 'Gå til side'], ['Home / End', 'Første / siste side'], ['Ctrl + musehjul', 'Zoom'],
+      ['Ctrl+0 / Ctrl+1 / Ctrl+2', 'Faktisk størrelse / hel side / sidebredde'], ['Ctrl+R / Ctrl+Shift+R', 'Roter visning'],
+      ['F4', 'Sidepanel'], ['F5', 'Presentasjon'], ['F11', 'Fullskjerm'], ['Ctrl+Z / Ctrl+Y', 'Angre / gjør om markering'],
+      ['Delete', 'Slett valgt markering'], ['Esc', 'Tilbake til «Velg og les»'], ['Ctrl+Shift+O', 'Organiser sider'], ['Ctrl+Shift+M', 'Slå sammen'],
+    ];
+    const m = modal({ title: 'Hurtigtaster' });
+    m.body.append(el('table', { class: 'kbd-table' }, ...rows.map(([k, d]) => el('tr', {}, el('td', {}, ...k.split(' / ').flatMap((x, i) => [i ? ' / ' : '', el('kbd', {}, x)])), el('td', {}, d)))));
+    m.footer.append(button('Lukk', () => m.close(), { primary: true }));
+  }
+
+  showAbout() {
+    const m = modal({ title: 'Om PDF-leser' });
+    m.body.append(
+      el('p', {}, 'En PDF-leser uten reklame og uten betalingsmur.'),
+      el('p', { class: 'muted' }, `Bygget på pdf.js ${pdfjsLib.version} (Mozilla), pdf-lib og Tesseract OCR.`));
+    m.footer.append(button('Lukk', () => m.close(), { primary: true }));
+  }
+}
+
+const app = new App();
+window.pdfApp = app; // for feilsøking
+app.init().catch((err) => {
+  console.error(err);
+  document.body.append(el('pre', { class: 'fatal' }, String(err.stack || err)));
+});
+

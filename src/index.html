@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: ws://localhost:*; worker-src 'self' blob:">
+  <title>PDF-leser</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="resource" type="application/l10n" href="./l10n/locale.json">
+</head>
+<body>
+  <div id="app">
+    <header id="chrome">
+      <div id="tabbar"></div>
+      <div id="toolbar"></div>
+      <div id="tooloptions" hidden></div>
+    </header>
+    <main id="stage">
+      <div id="welcome"></div>
+      <div id="findbar" hidden></div>
+    </main>
+    <footer id="statusbar"></footer>
+  </div>
+  <div id="dropzone" hidden><div>Slipp PDF-filer her for å åpne dem</div></div>
+  <div id="toasts"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

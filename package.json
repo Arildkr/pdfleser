@@ -1,0 +1,77 @@
+{
+  "name": "pdfleser",
+  "productName": "PDF-leser",
+  "version": "1.1.0",
+  "description": "PDF-leser uten reklame: visning, markering, splitt/flett, OCR og masseutskrift",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "install-local": "node scripts/install-local.mjs",
+    "uninstall-local": "node scripts/install-local.mjs --uninstall",
+    "dist": "vite build && electron-builder --win"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "playwright-core": "^1.65.2",
+    "vite": "^8.4.2"
+  },
+  "build": {
+    "appId": "no.akkreativ.pdfleser",
+    "productName": "PDF-leser",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF-dokument",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PDF-leser"
+    },
+    "electronLanguages": [
+      "nb",
+      "en-US"
+    ]
+  }
+}
