@@ -32,6 +32,10 @@ contextBridge.exposeInMainWorld('api', {
   onPrintLoad: (fn) => ipcRenderer.on('print:load', (_e, job) => fn(job)),
   printRendered: (id, err) => ipcRenderer.send('print:rendered', id, err || null),
 
+  docxSaveDialog: (defaultPath) => ipcRenderer.invoke('docx:save-dialog', defaultPath),
+  docxExport: (bytes, target, opts) => ipcRenderer.invoke('docx:export', bytes, target, opts),
+  openPath: (p) => ipcRenderer.send('shell:open-folder', p),
+
   redactSearch: (bytes, term, opts) => ipcRenderer.invoke('redact:search', bytes, term, opts),
   redactApply: (bytes, items, opts) => ipcRenderer.invoke('redact:apply', bytes, items, opts),
 

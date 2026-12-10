@@ -7,6 +7,7 @@ import { DocTab } from './doc-tab.js';
 import { el, $, icon, toast, modal, button, prompt, popupMenu, basename, closePopups } from './ui.js';
 import { openOrganizer, openMerge, openSplit, openExtract, pageOp, addTextMarkup, removeAnnotation } from './tools/pages.js';
 import { openOcr } from './tools/ocr.js';
+import { openDocxExport } from './tools/docx.js';
 import { openPrint, openBatchPrint } from './tools/print.js';
 import { openProperties } from './tools/properties.js';
 import { Redactor } from './tools/redact.js';
@@ -508,6 +509,7 @@ class App {
       { label: 'Trekk ut sider …', disabled: !has, run: () => this.command('extract') },
       '-',
       { label: 'Gjenkjenn tekst (OCR) …', disabled: !has, run: () => this.command('ocr') },
+      { label: 'Eksporter til Word (.docx) …', disabled: !has, run: () => this.command('export-docx') },
       { label: 'Sladd (fjern innhold permanent)', disabled: !has, run: () => this.command('redact') },
       '-',
       { label: 'Skriv ut …', hint: 'Ctrl+P', disabled: !has, run: () => this.command('print') },
@@ -967,6 +969,7 @@ class App {
       case 'split': return tab && openSplit(this, tab);
       case 'extract': return tab && openExtract(this, tab);
       case 'ocr': return tab && openOcr(this, tab);
+      case 'export-docx': return tab && openDocxExport(this, tab);
       case 'redact': return tab && this.redactor.toggle(true);
       case 'shortcuts': return this.showShortcuts();
       case 'about': return this.showAbout();

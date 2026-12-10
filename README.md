@@ -51,6 +51,10 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
   i `%APPDATA%\PDF-leser\ocr-sprak`.
 - **Utskrift:** velg skriver, sider, eksemplarer, tosidig, farge/svart-hvitt, papir, skalering og
   automatisk rotering, med forhåndsvisning av hvert ark. **Masseutskrift** av mange filer i én kø.
+- **Eksporter til Word (.docx):** teksten flyter som vanlige avsnitt (ikke tekstbokser), med overskrifter,
+  fet/kursiv, farger, punktlister og bilder. Bokser og rutenett i PDF-en blir Word-tabeller med samme farge
+  og ramme; bokser side om side blir én tabellrad. Topp-/bunntekst og sidetall fjernes. Skannede sider
+  må kjøres gjennom OCR først (appen tilbyr det).
 - **Egenskaper:** vis og rediger tittel, forfatter, emne og nøkkelord.
 - **Høyreklikk** i dokumentet: kopier, overstryk, stryk over, understrek, søk etter markert tekst,
   slett merknad og sideoperasjoner. Høyreklikk på en miniatyr: roter, dupliser, slett, sett inn tom side,
@@ -63,6 +67,7 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 
 - `electron/main.cjs` – vindu, meny, filer, utskriftsvindu, OCR (tesseract.js i Node)
 - `electron/redact.mjs` – sladding med MuPDF (lastes ved behov)
+- `electron/docx-export.mjs` – eksport til Word (MuPDF leser tekst/vektorer, `docx` skriver filen)
 - `electron/preload.cjs` – `window.api`
 - `src/js/app.js` – faner, verktøylinje, søk, visningsvalg, kommandoer
 - `src/js/doc-tab.js` – ett dokument: pdf.js-visning, sidepanel, lagring
@@ -79,4 +84,4 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 
 PDF-leser er fri programvare under **GNU Affero General Public License v3.0 eller nyere**
 (se [LICENSE](LICENSE)), fordi sladdingen bruker MuPDF (AGPL-3.0). Andre biblioteker: pdf.js og
-tesseract.js (Apache-2.0), pdf-lib (MIT), Inter (SIL OFL).
+tesseract.js (Apache-2.0), pdf-lib og docx (MIT), Inter (SIL OFL).

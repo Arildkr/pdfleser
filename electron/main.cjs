@@ -111,6 +111,7 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'Lagre', accelerator: 'CmdOrCtrl+S', click: () => send('save') },
         { label: 'Lagre som …', accelerator: 'CmdOrCtrl+Shift+S', click: () => send('save-as') },
+        { label: 'Eksporter til Word (.docx) …', click: () => send('export-docx') },
         { type: 'separator' },
         { label: 'Skriv ut …', accelerator: 'CmdOrCtrl+P', click: () => send('print') },
         { label: 'Masseutskrift …', accelerator: 'CmdOrCtrl+Shift+P', click: () => send('batch-print') },
@@ -163,6 +164,7 @@ function buildMenu() {
         { label: 'Trekk ut sider …', click: () => send('extract') },
         { type: 'separator' },
         { label: 'Gjenkjenn tekst (OCR) …', click: () => send('ocr') },
+        { label: 'Eksporter til Word (.docx) …', click: () => send('export-docx') },
       ],
     },
     {
@@ -355,6 +357,21 @@ ipcMain.handle('ocr:end', async () => {
 let redactMod = null;
 const redact = async () => (redactMod ||= await import('./redact.mjs'));
 ipcMain.handle('redact:search', async (_e, bytes, term, opts) => (await redact()).search(bytes, term, opts || {}));
+let docxMod = null;
+ipcMain.handle('docx:save-dialog', async (_e, defaultPath) => {
+  const r = await dialog.showSaveDialog(mainWindow, {
+    title: 'Eksporter til Word',
+    defaultPath,
+    filters: [{ name: 'Word-dokument', extensions: ['docx'] }],
+  });
+  return r.canceled ? null : r.filePath;
+});
+ipcMain.handle('docx:export', async (_e, bytes, target, opts) => {
+  docxMod ||= await import('./docx-export.mjs');
+  const { data, stats } = await docxMod.exportDocx(bytes, opts || {});
+  await fs.writeFile(target, data);
+  return { stats };
+});
 ipcMain.handle('redact:apply', async (_e, bytes, items, opts) => (await redact()).apply(bytes, items, opts || {}));
 
 // ---------- Oppstart ----------

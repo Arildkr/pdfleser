@@ -332,6 +332,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .form-grid .span2 { grid-column: span 2; }
 .check, .radio { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.notice { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--text, inherit); font-size: 13px; line-height: 1.45; }
+.notice-actions { margin-top: 8px; }
 .radio-group { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
 .radio { min-height: 32px; }
 .inline { display: inline-flex; align-items: center; gap: 6px; }
