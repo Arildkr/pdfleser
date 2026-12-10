@@ -1,6 +1,7 @@
 # PDF-leser
 
-En gratis PDF-leser for Windows, uten reklame og uten betalingsmur. Bygget med Electron, pdf.js (Mozilla),
+PDF-leser for Windows: les, overstrek og kommenter PDF-er, fyll ut skjema, sladd, slå sammen og del opp,
+og gjør skannede dokumenter søkbare med OCR. Bygget med Electron, pdf.js (Mozilla),
 pdf-lib, Tesseract OCR og MuPDF.
 
 ## Last ned
