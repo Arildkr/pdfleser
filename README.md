@@ -1,10 +1,26 @@
 # PDF-leser
 
-PDF-leser for Windows: les, overstrek og kommenter PDF-er, fyll ut skjema, sladd, slå sammen og del opp,
+PDF-leser for Windows og nettleser: les, overstrek og kommenter PDF-er, fyll ut skjema, sladd, slå sammen og del opp,
 og gjør skannede dokumenter søkbare med OCR. Bygget med Electron, pdf.js (Mozilla),
 pdf-lib, Tesseract OCR og MuPDF.
 
-## Last ned
+## Bruk i nettleseren
+
+**[pdf.ak-kreativ.no](https://pdf.ak-kreativ.no)** har de fleste funksjonene, uten installasjon. Den passer
+for PC-er der installasjon av programmer er sperret. PDF-ene behandles i nettleseren og lastes ikke opp noe sted.
+
+Nettversjonen fungerer best i Edge og Chrome. Der lagres det rett tilbake til filen, og «Del opp» kan skrive
+til en mappe du velger. I andre nettlesere blir resultatene lastet ned i stedet. Ellers er dette annerledes
+enn i Windows-appen:
+
+- Du velger skriver og tosidig utskrift i nettleserens utskriftsvindu.
+- Språkdata til OCR hentes fra jsDelivr første gang du bruker OCR.
+- Åpne faner gjenopprettes ikke ved neste besøk. Listen over nylig åpnede filer virker bare i Edge og Chrome.
+
+Nettversjonen kan installeres som app fra adresselinjen («Installer PDF-leser»). Da kan den åpne
+.pdf-filer direkte.
+
+## Last ned Windows-appen
 
 Hent `PDF-leser-Setup.exe` under [Releases](https://github.com/Arildkr/pdfleser/releases/latest)
 og kjør den. Installasjonsprogrammet er ikke kodesignert, så Windows viser «Windows beskyttet PC-en».
@@ -18,6 +34,8 @@ Laget av [AK-Kreativ](https://ak-kreativ.no). Kontakt: post@ak-kreativ.no
 npm install
 npm run dev     # utvikling (Vite + Electron)
 npm run dist    # bygger installasjonsprogram: release/PDF-leser Setup <versjon>.exe
+npm run dev:web    # nettversjonen i utviklingsmodus
+npm run build:web  # bygger nettversjonen til dist-web/ (Firebase Hosting, se firebase.json)
 ```
 
 Installasjonsprogrammet lager snarvei på skrivebordet og i Start-menyen, og registrerer PDF-leser som
