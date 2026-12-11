@@ -490,7 +490,10 @@ export async function openSplit(app, tab) {
       mode('n', 'Hver', el('span', { class: 'inline' }, everyN, ' sider')),
       mode('ranges', 'Etter intervaller:', ranges),
       marks.length ? mode('bookmarks', `Etter bokmerker (${marks.length} kapitler)`) : null),
-    field('Mappe', el('div', { class: 'input-with-btn' }, folder, button('Bla gjennom …', async () => { const d = await window.api.folderDialog('Velg mappe for filene'); if (d) folder.value = d; }))),
+    // Nettlesere uten mappevelger (Firefox, Safari) laster ned filene; da gir «Bla gjennom» ingen mening.
+    window.api.isWeb && !window.showDirectoryPicker
+      ? field('Mappe', folder, 'Filene lastes ned til nedlastingsmappen.')
+      : field('Mappe', el('div', { class: 'input-with-btn' }, folder, button('Bla gjennom …', async () => { const d = await window.api.folderDialog('Velg mappe for filene'); if (d) folder.value = d; }))),
     field('Filnavn', pattern, '{n} = delnummer, {fra}/{til} = sidetall, {tittel} = bokmerke'),
     preview);
   m.footer.append(button('Avbryt', () => m.close()), button('Del opp', run, { primary: true }));

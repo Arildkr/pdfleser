@@ -33,7 +33,7 @@ export async function openProperties(app, tab) {
       el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Emne'), subject),
       el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Nøkkelord'), keywords)),
     el('table', { class: 'props-table' },
-      row('Fil', tab.path || '(ikke lagret)'),
+      row('Fil', !tab.path ? '(ikke lagret)' : window.api.isWeb ? [tab.name, window.api.displayFolder?.(tab.path)].filter(Boolean).join(' · ') : tab.path),
       row('Filstørrelse', stat ? formatBytes(stat.size) : formatBytes(tab.bytes.length)),
       row('Sider', String(tab.pageCount)),
       row(`Sidestørrelse (side ${tab.currentPage})`, `${wMm} × ${hMm} mm${paperName(wMm, hMm)}`),

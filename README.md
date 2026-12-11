@@ -9,16 +9,20 @@ pdf-lib, Tesseract OCR og MuPDF.
 **[pdf.ak-kreativ.no](https://pdf.ak-kreativ.no)** har de fleste funksjonene, uten installasjon. Den passer
 for PC-er der installasjon av programmer er sperret. PDF-ene behandles i nettleseren og lastes ikke opp noe sted.
 
-Nettversjonen fungerer best i Edge og Chrome. Der lagres det rett tilbake til filen, og «Del opp» kan skrive
-til en mappe du velger. I andre nettlesere blir resultatene lastet ned i stedet. Ellers er dette annerledes
-enn i Windows-appen:
+Nettversjonen virker i Firefox, Edge og Chrome. Forskjellen ligger i hvordan filer lagres:
+
+- **Edge og Chrome:** «Lagre» skriver rett tilbake til filen, og «Del opp» kan lagre i en mappe du velger.
+- **Firefox:** «Lagre» laster ned en ny kopi, og «Del opp» legger filene i nedlastingsmappen. En kopi av
+  filene du åpner, blir også lagret i nettleseren. Derfor virker «Nylig åpnet», og fanene kommer tilbake neste
+  gang du åpner siden. Kopiene slettes når filen fjernes fra «Nylig åpnet».
+
+Ellers er dette annerledes enn i Windows-appen:
 
 - Du velger skriver og tosidig utskrift i nettleserens utskriftsvindu.
 - Språkdata til OCR hentes fra jsDelivr første gang du bruker OCR.
-- Åpne faner gjenopprettes ikke ved neste besøk. Listen over nylig åpnede filer virker bare i Edge og Chrome.
 
-Nettversjonen kan installeres som app fra adresselinjen («Installer PDF-leser»). Da kan den åpne
-.pdf-filer direkte.
+I Edge og Chrome kan nettversjonen installeres som app fra adresselinjen («Installer PDF-leser»). Da kan den
+åpne .pdf-filer direkte.
 
 ## Last ned Windows-appen
 

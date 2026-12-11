@@ -52,21 +52,64 @@ async function openHandle(h) {
 }
 async function handleKey(h) {
   // Samme fil skal gi samme nøkkel: finn et eksisterende håndtak som peker på samme fil.
+  for (const [k, v] of await idbAll()) {
+    if (typeof v?.isSameEntry !== 'function') continue;
+    try { if (await v.isSameEntry(h)) return k.split('\\')[1]; } catch { /* ignorer */ }
+  }
+  return 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+// Nettlesere uten filhåndtak (Firefox, Safari): en kopi av filen lagres i IndexedDB, så den kan
+// åpnes igjen fra «Nylig åpnet» og når fanene gjenopprettes. Id-en starter med «b» (blob).
+const MAX_STORED = 150 * 1024 * 1024;
+const isStored = (p) => /^recent\\b/.test(String(p));
+// Oversikt over lagrede kopier (navn, størrelse, endret), så samme fil gjenbruker samme nøkkel.
+const storedIndex = new Map();
+idbAll().then((all) => { for (const [k, v] of all) if (v?.blob) storedIndex.set(k, `${v.name}|${v.size}|${v.lastModified}`); }).catch(() => {});
+const sig = (f) => `${f.name}|${f.size}|${f.lastModified}`;
+function storedKeyFor(file) {
+  for (const [k, v] of storedIndex) if (v === sig(file)) return k;
+  return `recent\\b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}\\${file.name}`;
+}
+function storeCopy(key, file) {
+  storedIndex.set(key, sig(file));
+  return idbPut(key, { blob: file, name: file.name, size: file.size, lastModified: file.lastModified });
+}
+async function openFileObj(file) {
+  if (file.size > MAX_STORED) return register({ file }, file.name);
+  const key = storedKeyFor(file);
+  files.set(key, { file });
+  await storeCopy(key, file);
+  return key;
+}
+async function idbAll() {
   const db = await idb();
-  const all = await new Promise((res) => {
+  return new Promise((res) => {
     const out = [];
     const c = db.transaction('handles').objectStore('handles').openCursor();
     c.onsuccess = () => { const cur = c.result; if (!cur) return res(out); out.push([cur.key, cur.value]); cur.continue(); };
     c.onerror = () => res(out);
   });
-  for (const [k, v] of all) {
-    try { if (await v.isSameEntry(h)) return k.split('\\')[1]; } catch { /* ignorer */ }
-  }
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
+function addRecent(p) {
+  if (!String(p).startsWith('recent\\')) return;
+  const s = loadSettings();
+  s.recent = [p, ...(s.recent || []).filter((x) => x !== p)].slice(0, 15);
+  saveSettings(s);
+  pruneStored();
+}
+// Fjern lagrede kopier som verken står i «Nylig åpnet», er åpne nå eller skal gjenopprettes.
+async function pruneStored() {
+  const s = loadSettings();
+  const keep = new Set([...(s.recent || []), ...(s.session?.paths || []), ...files.keys()]);
+  const stale = (await idbAll()).filter(([k, v]) => v?.blob && !keep.has(k)).map(([k]) => k);
+  for (const k of stale) storedIndex.delete(k);
+  if (stale.length) await idbDo('readwrite', (st) => { for (const k of stale) st.delete(k); }).catch(() => {});
+}
+
 async function fileFromRecent(p) {
   const h = await idbGet(p);
   if (!h) return null;
+  if (h.blob) { files.set(p, { file: h.blob }); return files.get(p); }
   let perm = await h.queryPermission({ mode: 'readwrite' });
   if (perm !== 'granted') perm = await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
   if (perm !== 'granted' && (await h.queryPermission({ mode: 'read' })) !== 'granted') {
@@ -110,7 +153,7 @@ function download(name, data, type = 'application/pdf') {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-async function saveTo(defaultPath, types) {
+async function saveTo(defaultPath, types, remember = false) {
   const name = nameOf(defaultPath || 'dokument.pdf');
   if (FS && window.showSaveFilePicker) {
     try {
@@ -120,6 +163,11 @@ async function saveTo(defaultPath, types) {
       if (err?.name === 'AbortError') return null;
       // Andre feil (f.eks. blokkert av policy): last ned i stedet.
     }
+  }
+  if (remember) {
+    const key = `recent\\b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}\\${name}`;
+    files.set(key, {});
+    return key;
   }
   return `download\\${++seq}\\${name}`;
 }
@@ -153,9 +201,16 @@ async function writeTo(p, data) {
     f.bytes = null; f.file = null;
     return;
   }
-  // Fil åpnet med vanlig filvelger (uten håndtak): last ned en kopi.
+  // Uten filhåndtak: last ned en kopi, og husk den nye versjonen i nettleseren.
   download(nameOf(str), bytes, type);
-  if (f) f.bytes = bytes;
+  if (f) { f.bytes = bytes; f.file = null; }
+  if (isStored(str) && bytes.length <= MAX_STORED) {
+    const blob = new File([bytes], nameOf(str), { type });
+    if (f) f.file = blob;
+    else files.set(str, { file: blob });
+    await storeCopy(str, blob);
+    addRecent(str);
+  }
 }
 
 // ---------- Bekreftelse (som Electron sin meldingsboks) ----------
@@ -269,9 +324,9 @@ window.api = {
         if (err?.name === 'AbortError') return [];
       }
     }
-    return (await pickWithInput()).map((f) => register({ file: f }, f.name));
+    return Promise.all((await pickWithInput()).map(openFileObj));
   },
-  saveDialog: (defaultPath) => saveTo(defaultPath, PDF_TYPES),
+  saveDialog: (defaultPath) => saveTo(defaultPath, PDF_TYPES, true),
   docxSaveDialog: (defaultPath) => saveTo(defaultPath, DOCX_TYPES),
   async folderDialog() {
     if (window.showDirectoryPicker) {
@@ -292,7 +347,7 @@ window.api = {
     return 'Nedlastinger';
   },
   confirm: confirmDialog,
-  readFile: readBytes,
+  async readFile(p) { const b = await readBytes(p); addRecent(p); return b; },
   peekFile: readBytes,
   writeFile: writeTo,
   async stat(p) {
@@ -311,17 +366,29 @@ window.api = {
   reveal() {},
   openFolder() {},
   openPath() {},
-  pathForFile(file) { return register({ file }, file.name); },
+  // Slupne filer: synkront svar kreves, så kopien lagres i bakgrunnen.
+  pathForFile(file) {
+    if (file.size > MAX_STORED) return register({ file }, file.name);
+    const key = storedKeyFor(file);
+    files.set(key, { file });
+    storeCopy(key, file);
+    return key;
+  },
+  // Tekst under filnavnet i «Nylig åpnet» (stien er intern).
+  displayFolder: (p) => (isStored(p) ? 'Lagret i nettleseren' : String(p).startsWith('recent\\') ? 'På denne PC-en' : ''),
   async getSettings() {
     const s = loadSettings();
-    // Gjenoppretting av faner krever at brukeren gir lov per fil; det skjer ikke uten et klikk.
-    return { ...s, restoreSession: false, recent: s.recent || [] };
+    // Faner gjenopprettes bare for filer med kopi i nettleseren. Filhåndtak (Chrome/Edge) krever
+    // at brukeren gir lov per fil, og det går ikke uten et klikk.
+    const paths = (s.session?.paths || []).filter(isStored);
+    return { ...s, session: s.session ? { ...s.session, paths } : undefined, recent: s.recent || [] };
   },
   setSetting(k, v) { const s = loadSettings(); s[k] = v; saveSettings(s); },
   setRecent(list) {
     const s = loadSettings();
     s.recent = (Array.isArray(list) ? list : []).filter((p) => String(p).startsWith('recent\\')).slice(0, 15);
     saveSettings(s);
+    pruneStored();
   },
   setTitle(t) { document.title = t; },
   setFullScreen(on) {

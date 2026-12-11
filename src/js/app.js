@@ -57,7 +57,11 @@ class App {
     window.api.onCommand((cmd, arg) => this.command(cmd, arg));
     window.api.onBeforeClose(() => this.requestQuit());
     window.api.setDirtyCheck?.(() => this.tabs.some((t) => t.dirty));
-    if (IS_WEB) document.body.classList.add('is-web');
+    if (IS_WEB) {
+      document.body.classList.add('is-web');
+      // Nettleseren lukkes uten at requestQuit kjøres: lagre fanene når siden forlates.
+      window.addEventListener('pagehide', () => this.saveSession());
+    }
     window.api.onFileChanged((p, gone) => this.onFileChanged(p, gone));
     this.applySidebarWidth();
     const pending = await window.api.pendingFiles();
@@ -254,8 +258,12 @@ class App {
     return true;
   }
 
-  async requestQuit() {
+  saveSession() {
     this.set('session', { paths: this.tabs.filter((t) => t.path).map((t) => t.path), active: this.active?.path || null });
+  }
+
+  async requestQuit() {
+    this.saveSession();
     for (const tab of [...this.tabs]) {
       if (tab.dirty) this.activate(tab);
       if (!(await this.closeTab(tab))) return;
@@ -269,7 +277,7 @@ class App {
     for (const tab of this.tabs) {
       const t = el('div', {
         class: `tab ${tab === this.active ? 'active' : ''} ${tab.dirty ? 'dirty' : ''}`,
-        title: tab.path || tab.name,
+        title: (IS_WEB ? '' : tab.path) || tab.name,
         draggable: 'true',
         onmousedown: (e) => { if (e.button === 1) { e.preventDefault(); this.closeTab(tab); } },
         onclick: () => this.activate(tab),
@@ -311,6 +319,7 @@ class App {
       el('span', { class: 'welcome-card-icon', html: icon(ic, primary ? 24 : 20) }),
       el('span', { class: 'welcome-card-text' }, el('strong', {}, title), el('span', {}, text)));
     const folderOf = (p) => {
+      if (window.api.displayFolder) return window.api.displayFolder(p);
       const parts = p.split(/[\\/]/); parts.pop();
       return parts.slice(-2).join(' › ');
     };
@@ -332,7 +341,7 @@ class App {
         el('div', { class: 'recent-grid' }, ...recent.map((p) => {
           const cover = el('span', { class: 'recent-cover', html: icon('file', 30) });
           covers.push([p, cover]);
-          return el('div', { class: 'recent-item', role: 'button', tabindex: '0', title: p, onclick: () => this.openPaths([p]),
+          return el('div', { class: 'recent-item', role: 'button', tabindex: '0', title: IS_WEB ? basename(p) : p, onclick: () => this.openPaths([p]),
             onkeydown: (e) => { if (e.key === 'Enter') this.openPaths([p]); } },
           cover,
           el('span', { class: 'recent-name' }, basename(p).replace(/\.pdf$/i, '')),
