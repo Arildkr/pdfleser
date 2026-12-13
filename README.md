@@ -20,6 +20,7 @@ Ellers er dette annerledes enn i Windows-appen:
 
 - Du velger skriver og tosidig utskrift i nettleserens utskriftsvindu.
 - Språkdata til OCR hentes fra jsDelivr første gang du bruker OCR.
+- Etter første besøk virker siden også uten nett, inkludert OCR med språk du har brukt før.
 
 I Edge og Chrome kan nettversjonen installeres som app fra adresselinjen («Installer PDF-leser»). Da kan den
 åpne .pdf-filer direkte.
@@ -29,6 +30,9 @@ I Edge og Chrome kan nettversjonen installeres som app fra adresselinjen («Inst
 Hent `PDF-leser-Setup.exe` under [Releases](https://github.com/Arildkr/pdfleser/releases/latest)
 og kjør den. Installasjonsprogrammet er ikke kodesignert, så Windows viser «Windows beskyttet PC-en».
 Trykk **Flere opplysninger → Kjør likevel**.
+
+Appen ser etter nye versjoner på GitHub og laster dem ned i bakgrunnen. Oppdateringen installeres
+når du lukker appen, eller med en gang hvis du trykker «Start på nytt nå».
 
 Laget av [AK-Kreativ](https://ak-kreativ.no). Kontakt: post@ak-kreativ.no
 
@@ -40,6 +44,8 @@ npm run dev     # utvikling (Vite + Electron)
 npm run dist    # bygger installasjonsprogram: release/PDF-leser Setup <versjon>.exe
 npm run dev:web    # nettversjonen i utviklingsmodus
 npm run build:web  # bygger nettversjonen til dist-web/ (Firebase Hosting, se firebase.json)
+npm test           # enhetstester (hefte, passord, komprimering, utflating)
+npm run test:web   # nettlesertest av dist-web/ (PW_CHANNEL=msedge for å bruke Edge)
 ```
 
 Installasjonsprogrammet lager snarvei på skrivebordet og i Start-menyen, og registrerer PDF-leser som
@@ -73,6 +79,22 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
   i `%APPDATA%\PDF-leser\ocr-sprak`.
 - **Utskrift:** velg skriver, sider, eksemplarer, tosidig, farge/svart-hvitt, papir, skalering og
   automatisk rotering, med forhåndsvisning av hvert ark. **Masseutskrift** av mange filer i én kø.
+  **2 eller 4 sider per ark**, og **hefte**: sidene ordnes slik at arkene kan brettes på midten og stiftes
+  (skrives ut tosidig, vend på kortsiden). Arkene kan også lagres som PDF.
+- **Gjør filen mindre:** bilder skaleres ned og komprimeres, og skrifter kuttes til tegnene som brukes.
+  Tre nivåer, og du ser ny størrelse før du lagrer.
+- **Lag PDF av bilder:** velg eller dra inn bilder (f.eks. bilder av ark tatt med mobilen), sorter dem og velg
+  papirstørrelse. «Dokumentmodus» fjerner skygger og gjør bakgrunnen hvit.
+- **Sidetall, topptekst og vannmerke:** sidetall i flere formater og plasseringer, egen tekst øverst/nederst
+  (med dato og filnavn), og diagonalt vannmerke (f.eks. UTKAST).
+- **Beskjær sider:** dra rammen eller la appen finne margene, for alle sider eller hver side for seg.
+- **Lagre sider som bilder:** PNG eller JPG i 96, 150 eller 300 ppi.
+- **Passord og beskyttelse:** lag en kopi med passord for å åpne, eller som hindrer utskrift, kopiering eller
+  endring (AES-256). Låste filer kan låses opp. «Flat ut» gjør merknader og skjemafelt til en fast del av siden.
+- **Les høyt:** leser dokumentet med norsk stemme fra Windows, side for side. Fart og stemme kan velges.
+- **Leselinjal:** demper alt utenom en smal stripe som følger musen.
+- **Angre:** Ctrl+Z / Ctrl+Y angrer også endringer i selve filen (sider, overstrykninger, sidetall,
+  beskjæring osv.), de 20 siste.
 - **Eksporter til Word (.docx):** teksten flyter som vanlige avsnitt (ikke tekstbokser), med overskrifter,
   fet/kursiv, farger, punktlister og bilder. Bokser og rutenett i PDF-en blir Word-tabeller med samme farge
   og ramme; bokser side om side blir én tabellrad. Topp-/bunntekst og sidetall fjernes. Skannede sider
@@ -90,17 +112,19 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 - `electron/main.cjs` – vindu, meny, filer, utskriftsvindu, OCR (tesseract.js i Node)
 - `electron/redact.mjs` – sladding med MuPDF (lastes ved behov)
 - `electron/docx-export.mjs` – eksport til Word (MuPDF leser tekst/vektorer, `docx` skriver filen)
+- `electron/pdf-tools.mjs` – komprimering, passord og utflating med MuPDF
 - `electron/preload.cjs` – `window.api`
 - `src/js/app.js` – faner, verktøylinje, søk, visningsvalg, kommandoer
 - `src/js/doc-tab.js` – ett dokument: pdf.js-visning, sidepanel, lagring
 - `src/js/annot-panel.js` – merknadspanelet
-- `src/js/tools/` – sideverktøy, OCR, utskrift, egenskaper, sladding
+- `src/js/tools/` – sideverktøy, OCR, utskrift, egenskaper, sladding, høytlesning m.m.
+- `src/js/imposition.js` – flere sider per ark og hefte
 - `src/js/print-page.js` – skjult utskriftsvindu som renderer sidene
 
 ## Kjente begrensninger
 
-- Krypterte/låste PDF-er kan leses og markeres, men ikke organiseres, slås sammen eller deles opp.
-- Stryk over/understrek kan ikke angres med Ctrl+Z (slett dem med høyreklikk i stedet).
+- Når du endrer sider i en passordbeskyttet fil, lagres resultatet uten passord. Legg på passordet igjen
+  under «Passord og beskyttelse» om du trenger det.
 
 ## Lisens
 

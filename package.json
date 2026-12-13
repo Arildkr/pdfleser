@@ -10,6 +10,8 @@
     "build": "vite build",
     "build:web": "vite build --mode web",
     "dev:web": "vite --mode web",
+    "test": "node --test test/*.test.mjs",
+    "test:web": "node --test test/web.e2e.mjs",
     "start": "vite build && electron .",
     "install-local": "node scripts/install-local.mjs",
     "uninstall-local": "node scripts/install-local.mjs --uninstall",
