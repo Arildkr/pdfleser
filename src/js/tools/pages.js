@@ -7,14 +7,25 @@ import {
 } from '../ui.js';
 
 // ---------- Felles ----------
-export async function loadLib(bytes, name = 'dokumentet') {
+// Samme bytes, men uten kryptering (til verktøy som også viser sidene med pdf.js).
+export async function plainBytes(bytes, name, password) {
+  const lib = await loadLib(bytes, name, password);
+  return lib.unlockedBytes || bytes;
+}
+
+// Krypterte (låste) PDF-er låses opp med MuPDF først; resultatet lagres uten kryptering.
+export async function loadLib(bytes, name = 'dokumentet', password = null) {
   try {
     return await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (err) {
-    if (/encrypt/i.test(err.message)) {
-      throw new Error(`«${name}» er kryptert/låst. Sideverktøyene kan ikke endre krypterte PDF-er.`);
+    if (!/encrypt/i.test(err.message)) throw err;
+    let open;
+    try { open = await window.api.pdfTool('unlock', bytes, { password: password || undefined }); } catch {
+      throw new Error(`«${name}» er passordbeskyttet. Åpne filen med passordet først.`);
     }
-    throw err;
+    const doc = await PDFDocument.load(open, { updateMetadata: false });
+    doc.unlockedBytes = open;
+    return doc;
   }
 }
 
@@ -78,7 +89,7 @@ async function outlinePageIndex(doc, item) {
 // ---------- Organiser sider ----------
 export async function openOrganizer(app, tab) {
   let bytes;
-  try { bytes = await tab.getBytes(); await loadLib(bytes, tab.name); } catch (err) { return showError(err); }
+  try { bytes = await plainBytes(await tab.getBytes(), tab.name, tab.password); } catch (err) { return showError(err); }
 
   // Kilder: 0 = dette dokumentet, flere kommer fra «Sett inn fra fil».
   const sources = [{ name: tab.name, bytes, pdf: await loadPdf(bytes).promise }];
@@ -358,8 +369,8 @@ export async function openMerge(app) {
   }
   async function addTab(t) {
     try {
-      const bytes = await t.getBytes();
-      const lib = await loadLib(bytes, t.name);
+      const lib = await loadLib(await t.getBytes(), t.name, t.password);
+      const bytes = lib.unlockedBytes || await t.getBytes();
       files.push({ name: t.name, path: t.path, bytes, pages: lib.getPageCount(), range: '' });
     } catch (err) { showError(err); }
   }
@@ -529,7 +540,7 @@ export async function openSplit(app, tab) {
     if (!folder.value) { const d = await window.api.folderDialog('Velg mappe for filene'); if (!d) return; folder.value = d; }
     const prog = progressDialog('Deler opp');
     try {
-      const src = await loadLib(await tab.getBytes(), tab.name);
+      const src = await loadLib(await tab.getBytes(), tab.name, tab.password);
       const width = String(g.length).length;
       for (let i = 0; i < g.length; i++) {
         if (prog.cancelled) break;
@@ -573,7 +584,7 @@ export async function openExtract(app, tab) {
     let pages;
     try { pages = parseRanges(ranges.value, tab.pageCount); } catch (err) { return showError(err); }
     try {
-      const src = await loadLib(await tab.getBytes(), tab.name);
+      const src = await loadLib(await tab.getBytes(), tab.name, tab.password);
       const base = stripPdf(tab.name);
       if (separate.checked) {
         const dir = await window.api.folderDialog('Velg mappe for sidene');
@@ -645,7 +656,7 @@ export function pruneOutline(doc) {
 // ---------- Raske sideoperasjoner (fra miniatyrene) ----------
 export async function pageOp(app, tab, op, n, target) {
   try {
-    const doc = await loadLib(await tab.getBytes(), tab.name);
+    const doc = await loadLib(await tab.getBytes(), tab.name, tab.password);
     const page = doc.getPage(n - 1);
     if (op === 'rotate-cw' || op === 'rotate-ccw') {
       page.setRotation(degrees((page.getRotation().angle + (op === 'rotate-cw' ? 90 : 270)) % 360));
@@ -682,7 +693,7 @@ export async function pageOp(app, tab, op, n, target) {
 // `lines` er per side: { pageIndex, boxes: [{ quad: [x1..y4], rect, a: [x,y], b: [x,y], width }] }
 export async function addTextMarkup(tab, kind, lines, color = [0.85, 0.1, 0.1]) {
   try {
-    const doc = await loadLib(await tab.getBytes(), tab.name);
+    const doc = await loadLib(await tab.getBytes(), tab.name, tab.password);
     const ctx = doc.context;
     for (const { pageIndex, boxes } of lines) {
       if (!boxes.length) continue;
@@ -719,7 +730,7 @@ export async function addTextMarkup(tab, kind, lines, color = [0.85, 0.1, 0.1]) 
 
 export async function removeAnnotation(tab, pageIndex, annotId) {
   try {
-    const doc = await loadLib(await tab.getBytes(), tab.name);
+    const doc = await loadLib(await tab.getBytes(), tab.name, tab.password);
     const page = doc.getPage(pageIndex);
     const annots = page.node.lookup(PDFName.of('Annots'));
     const m = String(annotId).match(/^(\d+)R(\d*)$/);

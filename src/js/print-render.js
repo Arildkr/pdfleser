@@ -17,7 +17,8 @@ export const SHEET_CSS = `
 export async function renderSheets(doc, data, options, onProgress) {
   let pdf;
   try {
-    const [pw, ph] = PAPER_MM[options.pageSize] || PAPER_MM.A4;
+    let [pw, ph] = PAPER_MM[options.pageSize] || PAPER_MM.A4;
+    if (options.landscape) [pw, ph] = [ph, pw];
     doc.getElementById('page-style').textContent =
       `@page { size: ${pw}mm ${ph}mm; margin: 0; } .sheet { width: ${pw}mm; height: ${ph}mm; }` +
       (options.color === false ? ' .sheet img { filter: grayscale(1); }' : '');

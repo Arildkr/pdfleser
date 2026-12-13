@@ -50,7 +50,7 @@ export async function openProperties(app, tab) {
 
   async function save() {
     try {
-      const doc = await loadLib(await tab.getBytes(), tab.name);
+      const doc = await loadLib(await tab.getBytes(), tab.name, tab.password);
       doc.setTitle(title.value);
       doc.setAuthor(author.value);
       doc.setSubject(subject.value);

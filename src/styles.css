@@ -542,3 +542,24 @@ body:not(.has-doc) #toolbar { display: none; }
 .welcome-card.primary .welcome-card-icon { align-self: flex-start; }
 .search-field:has(input:not(:placeholder-shown)) .search-kbd { display: none; }
 .side-tab { font-size: 11.5px; padding: 0 2px; }
+
+/* ---------- Gjør filen mindre ---------- */
+.preset-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 14px; }
+.check.preset { align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.check.preset:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.check.preset input { margin-top: 3px; }
+.compress-result { min-height: 44px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); }
+.compress-sizes { font-size: 15px; color: var(--text); }
+.compress-pct { color: var(--accent); font-weight: 600; }
+
+/* ---------- Utskrift: sider per ark ---------- */
+.layout-hint { margin: -4px 0 0; font-size: 12.5px; }
+
+/* ---------- Bilder til PDF ---------- */
+.image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; min-height: 150px; max-height: 340px; overflow: auto; padding: 10px; margin: 10px 0 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-2); }
+.image-grid .file-list-empty { grid-column: 1 / -1; align-self: center; text-align: center; }
+.image-card { position: relative; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.18); cursor: grab; }
+.image-card img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.image-num { position: absolute; left: 6px; bottom: 6px; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: rgba(0,0,0,.62); color: #fff; font-size: 11.5px; text-align: center; }
+.image-remove { position: absolute; right: 4px; top: 4px; background: rgba(255,255,255,.9); color: #222; opacity: 0; transition: opacity .12s; }
+.image-card:hover .image-remove, .image-remove:focus-visible { opacity: 1; }

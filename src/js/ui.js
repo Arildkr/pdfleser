@@ -100,9 +100,9 @@ export function select(options, value) {
   return s;
 }
 
-export function prompt(title, label, value = '') {
+export function prompt(title, label, value = '', { type = 'text' } = {}) {
   const m = modal({ title });
-  const input = el('input', { type: 'text', value });
+  const input = el('input', { type, value, autocomplete: type === 'password' ? 'current-password' : 'off' });
   m.body.append(field(label, input));
   m.footer.append(button('Avbryt', () => m.close(null)), button('OK', () => m.close(input.value), { primary: true }));
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') m.close(input.value); });

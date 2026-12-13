@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   openDialog: () => ipcRenderer.invoke('dialog:open'),
+  openImagesDialog: () => ipcRenderer.invoke('dialog:open-images'),
   saveDialog: (defaultPath) => ipcRenderer.invoke('dialog:save', defaultPath),
   folderDialog: (title) => ipcRenderer.invoke('dialog:folder', title),
   confirm: (opts) => ipcRenderer.invoke('dialog:confirm', opts),
@@ -38,6 +39,7 @@ contextBridge.exposeInMainWorld('api', {
 
   redactSearch: (bytes, term, opts) => ipcRenderer.invoke('redact:search', bytes, term, opts),
   redactApply: (bytes, items, opts) => ipcRenderer.invoke('redact:apply', bytes, items, opts),
+  pdfTool: (op, bytes, opts) => ipcRenderer.invoke('pdf:tool', op, bytes, opts),
 
   ocrInit: (langs) => ipcRenderer.invoke('ocr:init', langs),
   ocrPage: (png, dpi) => ipcRenderer.invoke('ocr:page', png, dpi),

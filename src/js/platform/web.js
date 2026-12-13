@@ -326,6 +326,10 @@ window.api = {
     }
     return Promise.all((await pickWithInput()).map(openFileObj));
   },
+  async openImagesDialog() {
+    const picked = await pickWithInput({ accept: 'image/*' });
+    return picked.map((f) => register({ file: f }, f.name));
+  },
   saveDialog: (defaultPath) => saveTo(defaultPath, PDF_TYPES, true),
   docxSaveDialog: (defaultPath) => saveTo(defaultPath, DOCX_TYPES),
   async folderDialog() {
@@ -410,6 +414,7 @@ window.api = {
 
   redactSearch: (bytes, term, opts) => mupdfCall('search', bytes, term, opts || {}),
   redactApply: (bytes, items, opts) => mupdfCall('apply', bytes, items, opts || {}),
+  pdfTool: (op, bytes, opts) => mupdfCall(`tool:${op}`, bytes, opts || {}),
   async docxExport(bytes, target, opts) {
     const { data, stats } = await mupdfCall('docx', bytes, opts || {});
     await writeTo(target, data);

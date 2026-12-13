@@ -58,7 +58,7 @@ async function runOcr(app, tab, { pages, lang, dpi, skipText }) {
   let pdf;
   try {
     const bytes = await tab.getBytes();
-    const out = await loadLib(bytes, tab.name);
+    const out = await loadLib(bytes, tab.name, tab.password);
     pdf = await loadPdf(bytes).promise;
 
     prog.set('Starter OCR-motoren …', 0);

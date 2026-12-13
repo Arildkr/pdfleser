@@ -11,6 +11,9 @@ import { openDocxExport } from './tools/docx.js';
 import { openPrint, openBatchPrint } from './tools/print.js';
 import { openProperties } from './tools/properties.js';
 import { Redactor } from './tools/redact.js';
+import { openCompress } from './tools/compress.js';
+import { openSecurity, flattenTab } from './tools/security.js';
+import { openImagesToPdf, isImageName } from './tools/images.js';
 
 // Nettversjonen: window.api lages med nettleserfunksjoner (tas bare med i nettbygget).
 if (import.meta.env.VITE_TARGET === 'web') await import('./platform/web.js');
@@ -209,7 +212,7 @@ class App {
   }
 
   askPassword(name, wrong) {
-    return prompt(wrong ? 'Feil passord' : 'Passordbeskyttet dokument', `«${name}» krever passord for å åpnes:`, '').then((v) => v);
+    return prompt(wrong ? 'Feil passord' : 'Passordbeskyttet dokument', `«${name}» krever passord for å åpnes:`, '', { type: 'password' }).then((v) => v);
   }
 
   // ---------- Faner ----------
@@ -527,10 +530,15 @@ class App {
       { label: 'Slå sammen PDF-er …', hint: 'Ctrl+Shift+M', run: () => this.command('merge') },
       { label: 'Del opp PDF …', disabled: !has, run: () => this.command('split') },
       { label: 'Trekk ut sider …', disabled: !has, run: () => this.command('extract') },
+      { label: 'Lag PDF av bilder …', run: () => this.command('images-to-pdf') },
       '-',
       { label: 'Gjenkjenn tekst (OCR) …', disabled: !has, run: () => this.command('ocr') },
       { label: 'Eksporter til Word (.docx) …', disabled: !has, run: () => this.command('export-docx') },
+      { label: 'Gjør filen mindre …', disabled: !has, run: () => this.command('compress') },
+      '-',
       { label: 'Sladd (fjern innhold permanent)', disabled: !has, run: () => this.command('redact') },
+      { label: 'Passord og beskyttelse …', disabled: !has, run: () => this.command('security') },
+      { label: 'Flat ut merknader og skjema', disabled: !has, run: () => this.command('flatten') },
       '-',
       { label: 'Skriv ut …', hint: 'Ctrl+P', disabled: !has, run: () => this.command('print') },
       { label: 'Masseutskrift …', hint: 'Ctrl+Shift+P', run: () => this.command('batch-print') },
@@ -898,9 +906,12 @@ class App {
       e.preventDefault();
       dragDepth = 0; dz.hidden = true;
       if (document.querySelector('.modal-backdrop')) return; // dialoger håndterer egne slipp
-      const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter((p) => /\.pdf$/i.test(p));
+      const dropped = [...e.dataTransfer.files];
+      const images = dropped.filter((f) => isImageName(f.name));
+      const paths = dropped.filter((f) => /\.pdf$/i.test(f.name)).map((f) => window.api.pathForFile(f));
       if (paths.length) this.openPaths(paths);
-      else toast('Bare PDF-filer kan åpnes', { type: 'error' });
+      if (images.length) openImagesToPdf(this, images.map((f) => ({ name: f.name, blob: f })));
+      if (!paths.length && !images.length) toast('Bare PDF-filer og bilder kan åpnes', { type: 'error' });
     });
 
     document.addEventListener('keydown', (e) => {
@@ -990,6 +1001,10 @@ class App {
       case 'extract': return tab && openExtract(this, tab);
       case 'ocr': return tab && openOcr(this, tab);
       case 'export-docx': return tab && openDocxExport(this, tab);
+      case 'compress': return tab && openCompress(this, tab);
+      case 'security': return tab && openSecurity(this, tab);
+      case 'flatten': return tab && flattenTab(this, tab);
+      case 'images-to-pdf': return openImagesToPdf(this);
       case 'redact': return tab && this.redactor.toggle(true);
       case 'shortcuts': return this.showShortcuts();
       case 'about': return this.showAbout();

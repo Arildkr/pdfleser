@@ -162,9 +162,15 @@ function buildMenu() {
         { label: 'Slå sammen PDF-er …', accelerator: 'CmdOrCtrl+Shift+M', click: () => send('merge') },
         { label: 'Del opp PDF …', click: () => send('split') },
         { label: 'Trekk ut sider …', click: () => send('extract') },
+        { label: 'Lag PDF av bilder …', click: () => send('images-to-pdf') },
         { type: 'separator' },
         { label: 'Gjenkjenn tekst (OCR) …', click: () => send('ocr') },
         { label: 'Eksporter til Word (.docx) …', click: () => send('export-docx') },
+        { label: 'Gjør filen mindre …', click: () => send('compress') },
+        { type: 'separator' },
+        { label: 'Sladd (fjern innhold permanent)', click: () => send('redact') },
+        { label: 'Passord og beskyttelse …', click: () => send('security') },
+        { label: 'Flat ut merknader og skjema', click: () => send('flatten') },
       ],
     },
     {
@@ -185,6 +191,15 @@ ipcMain.handle('dialog:open', async () => {
     title: 'Åpne PDF',
     properties: ['openFile', 'multiSelections'],
     filters: [{ name: 'PDF', extensions: ['pdf'] }, { name: 'Alle filer', extensions: ['*'] }],
+  });
+  return r.canceled ? [] : r.filePaths;
+});
+
+ipcMain.handle('dialog:open-images', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: 'Velg bilder',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Bilder', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'] }],
   });
   return r.canceled ? [] : r.filePaths;
 });
@@ -312,7 +327,7 @@ ipcMain.handle('print:job', async (_e, { data, name, options }) => {
         collate: true,
         duplexMode: options.duplex || 'simplex',
         pageSize: options.pageSize || 'A4',
-        landscape: false,
+        landscape: !!options.landscape,
         margins: { marginType: 'none' },
       }, (ok, reason) => (ok || reason === 'Print job canceled' || reason === 'cancelled') ? resolve() : reject(new Error(reason || 'Utskrift feilet')));
     });
@@ -371,6 +386,14 @@ ipcMain.handle('docx:export', async (_e, bytes, target, opts) => {
   const { data, stats } = await docxMod.exportDocx(bytes, opts || {});
   await fs.writeFile(target, data);
   return { stats };
+});
+// Andre MuPDF-verktøy (gjør mindre, bak inn merknader, passord)
+let toolsMod = null;
+const PDF_TOOLS = new Set(['info', 'flatten', 'unlock', 'protect', 'compress']);
+ipcMain.handle('pdf:tool', async (_e, op, bytes, opts) => {
+  if (!PDF_TOOLS.has(op)) throw new Error(`Ukjent operasjon: ${op}`);
+  toolsMod ||= await import('./pdf-tools.mjs');
+  return toolsMod[op](bytes, opts || {});
 });
 ipcMain.handle('redact:apply', async (_e, bytes, items, opts) => (await redact()).apply(bytes, items, opts || {}));
 
