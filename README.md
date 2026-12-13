@@ -41,7 +41,7 @@ Laget av [AK-Kreativ](https://ak-kreativ.no). Kontakt: post@ak-kreativ.no
 ```
 npm install
 npm run dev     # utvikling (Vite + Electron)
-npm run dist    # bygger installasjonsprogram: release/PDF-leser Setup <versjon>.exe
+npm run dist    # bygger installasjonsprogram: release/PDF-leser-Setup.exe
 npm run dev:web    # nettversjonen i utviklingsmodus
 npm run build:web  # bygger nettversjonen til dist-web/ (Firebase Hosting, se firebase.json)
 npm test           # enhetstester (hefte, passord, komprimering, utflating)
