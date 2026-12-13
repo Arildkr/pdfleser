@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('api', {
   closeOk: () => ipcRenderer.send('app:close-ok'),
   onBeforeClose: (fn) => ipcRenderer.on('app:before-close', () => fn()),
   onCommand: (fn) => ipcRenderer.on('cmd', (_e, cmd, arg) => fn(cmd, arg)),
+  onUpdateReady: (fn) => ipcRenderer.on('update:ready', (_e, version) => fn(version)),
+  installUpdate: () => ipcRenderer.send('update:install'),
 
   printers: () => ipcRenderer.invoke('print:printers'),
   printJob: (job) => ipcRenderer.invoke('print:job', job),

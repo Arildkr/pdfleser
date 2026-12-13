@@ -13,7 +13,8 @@
     "start": "vite build && electron .",
     "install-local": "node scripts/install-local.mjs",
     "uninstall-local": "node scripts/install-local.mjs --uninstall",
-    "dist": "vite build && electron-builder --win"
+    "dist": "vite build && electron-builder --win",
+    "dist:store": "vite build && electron-builder --win appx --x64"
   },
   "license": "AGPL-3.0-or-later",
   "author": "AK-Kreativ <post@ak-kreativ.no>",
@@ -21,6 +22,7 @@
   "repository": "github:Arildkr/pdfleser",
   "dependencies": {
     "docx": "^9.16.2",
+    "electron-updater": "^6.8.11",
     "mupdf": "^1.28.6",
     "tesseract.js": "^7.0.0"
   },
@@ -75,11 +77,28 @@
       "uninstallerIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PDF-leser"
+      "shortcutName": "PDF-leser",
+      "artifactName": "PDF-leser-Setup.${ext}"
     },
     "electronLanguages": [
       "nb",
       "en-US"
-    ]
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Arildkr",
+        "repo": "pdfleser"
+      }
+    ],
+    "appx": {
+      "applicationId": "PDFleser",
+      "displayName": "PDF-leser",
+      "languages": [
+        "nb-NO"
+      ],
+      "backgroundColor": "transparent",
+      "showNameOnTiles": false
+    }
   }
 }

@@ -302,6 +302,11 @@ window.addEventListener('keydown', (e) => {
 }, true);
 
 const launched = [];
+// Frakoblet bruk: service worker lagrer appen (bare i bygget, ikke under utvikling).
+if ('serviceWorker' in navigator && !import.meta.env.DEV) {
+  navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker ble ikke registrert', err));
+}
+
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async (params) => {
     for (const h of params.files || []) if (h.kind === 'file') launched.push(await openHandle(h));

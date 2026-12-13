@@ -411,6 +411,28 @@ ipcMain.handle('pdf:tool', async (_e, op, bytes, opts) => {
 });
 ipcMain.handle('redact:apply', async (_e, bytes, items, opts) => (await redact()).apply(bytes, items, opts || {}));
 
+// ---------- Automatisk oppdatering (bare installasjonen fra GitHub) ----------
+// Microsoft Store-versjonen oppdateres av Store. Ny versjon lastes ned i bakgrunnen og
+// installeres når appen lukkes, eller med en gang hvis brukeren velger det.
+function setupAutoUpdate() {
+  if (!app.isPackaged || process.windowsStore || process.env.PDFLESER_NO_UPDATE) return;
+  let autoUpdater;
+  try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', (info) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update:ready', info.version);
+  });
+  autoUpdater.on('error', (err) => console.warn('Oppdatering feilet', err?.message || err));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 15000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+  ipcMain.on('update:install', () => {
+    allowClose = true;
+    autoUpdater.quitAndInstall(true, true);
+  });
+}
+
 // ---------- Oppstart ----------
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -434,6 +456,7 @@ if (!gotLock) {
     pendingFiles.push(...pdfArgs(process.argv.slice(1)));
     buildMenu();
     createWindow();
+    setupAutoUpdate();
     app.on('activate', () => { if (!mainWindow) createWindow(); });
   });
   app.on('window-all-closed', async () => {

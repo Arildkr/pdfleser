@@ -64,6 +64,12 @@ class App {
     this.bindGlobalEvents();
 
     window.api.onCommand((cmd, arg) => this.command(cmd, arg));
+    window.api.onUpdateReady?.((version) => {
+      toast(`PDF-leser ${version} er lastet ned og installeres når du lukker appen.`, {
+        timeout: 0,
+        action: { label: 'Start på nytt nå', run: () => this.requestQuit(() => window.api.installUpdate()) },
+      });
+    });
     window.api.onBeforeClose(() => this.requestQuit());
     window.api.setDirtyCheck?.(() => this.tabs.some((t) => t.dirty));
     if (IS_WEB) {
@@ -273,13 +279,14 @@ class App {
     this.set('session', { paths: this.tabs.filter((t) => t.path).map((t) => t.path), active: this.active?.path || null });
   }
 
-  async requestQuit() {
+  // Lukk alle faner (spør om ulagrede endringer), og avslutt – eller installer en oppdatering.
+  async requestQuit(after = () => window.api.closeOk()) {
     this.saveSession();
     for (const tab of [...this.tabs]) {
       if (tab.dirty) this.activate(tab);
       if (!(await this.closeTab(tab))) return;
     }
-    window.api.closeOk();
+    after();
   }
 
   renderTabs() {

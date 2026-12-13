@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
-import { cpSync, existsSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 // pdf.js trenger cmaps (asiatiske skrifter), standardfonter, wasm-dekodere
@@ -30,13 +31,30 @@ const webCsp = () => ({
   },
 });
 
+// Service worker for nettversjonen: appen virker uten nett etter første besøk.
+// Alle filer fra bygget lagres ved installasjon; pdf.js-ressurser og OCR-filer fra jsDelivr
+// lagres første gang de brukes.
+const serviceWorker = () => ({
+  name: 'service-worker',
+  apply: 'build',
+  generateBundle(_opts, bundle) {
+    const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+    const shell = ['./', 'index.html', 'manifest.webmanifest', 'icon.png', 'l10n/locale.json', 'l10n/nb-NO/viewer.ftl', ...files];
+    const version = createHash('sha256').update(files.sort().join('|')).digest('hex').slice(0, 12);
+    const src = readFileSync(resolve('src/sw-template.js'), 'utf8')
+      .replace('__VERSION__', version)
+      .replace('__SHELL__', JSON.stringify(shell));
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: src });
+  },
+});
+
 export default defineConfig(({ mode }) => {
   const web = mode === 'web';
   return {
     root: 'src',
     base: './',
     define: { 'import.meta.env.VITE_TARGET': JSON.stringify(web ? 'web' : 'electron') },
-    plugins: web ? [webCsp()] : [],
+    plugins: web ? [webCsp(), serviceWorker()] : [],
     publicDir: 'public',
     worker: { format: 'es' },
     optimizeDeps: { exclude: ['mupdf'] },
