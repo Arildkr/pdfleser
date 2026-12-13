@@ -12,6 +12,7 @@ const { AnnotationEditorType } = pdfjsLib;
 export const HIGHLIGHT_COLORS = 'gul=#FFFF98,grønn=#53FFBC,blå=#80EBFF,rosa=#FFCBE6,rød=#FF4F5F';
 
 let tabCounter = 0;
+let versionSeq = 0;
 let l10n = null; // felles norsk oversettelse av pdf.js-kontrollene
 
 export class DocTab {
@@ -26,6 +27,10 @@ export class DocTab {
     this.annotationsDirty = false;
     this.doc = null;
     this.thumbObserver = null;
+    this.history = []; // tidligere versjoner (bytes) for Ctrl+Z
+    this.redoStack = [];
+    this.versionId = ++versionSeq;
+    this.savedId = this.versionId;
   }
 
   get dirty() { return this.structureDirty || this.annotationsDirty; }
@@ -141,17 +146,52 @@ export class DocTab {
     this.buildThumbnails();
     this.buildOutline();
     this.buildAttachments();
+    if (this === this.app.active) this.app.onEditorState(this, null); // ny visning: pdf.js sin angreliste er tom
     this.app.onDirtyChanged(this);
     return doc;
   }
 
   // Erstatt dokumentets innhold (etter organisering, OCR osv.). Markeres som ulagret.
-  async replaceBytes(bytes, { dirty = true } = {}) {
+  // Forrige versjon legges på angrestabelen (Ctrl+Z), med mindre history er false.
+  async replaceBytes(bytes, { dirty = true, history = true } = {}) {
+    if (history) {
+      this.history.push({ bytes: await this.getBytes(), id: this.versionId });
+      this.redoStack = [];
+      this.trimHistory();
+    }
+    this.versionId = ++versionSeq;
+    if (!dirty) this.savedId = this.versionId;
     const keepView = this.viewState();
     if (keepView.page > 0) keepView.page = Math.min(keepView.page, 99999);
     await this.load(bytes, { keepView });
     this.structureDirty = dirty;
     this.app.onDirtyChanged(this);
+  }
+
+  // Hold angrestabelen innenfor et rimelig minnebruk (store skannede filer).
+  trimHistory() {
+    let total = 0;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      total += this.history[i].bytes.length;
+      if (this.history.length - i > 20 || (total > 300e6 && i < this.history.length - 1)) { this.history.splice(0, i + 1); break; }
+    }
+  }
+
+  get canUndoStructure() { return this.history.length > 0; }
+  get canRedoStructure() { return this.redoStack.length > 0; }
+
+  async undoStructure() { return this.stepHistory(this.history, this.redoStack); }
+  async redoStructure() { return this.stepHistory(this.redoStack, this.history); }
+  async stepHistory(from, to) {
+    const entry = from.pop();
+    if (!entry) return false;
+    to.push({ bytes: await this.getBytes(), id: this.versionId });
+    const keepView = this.viewState();
+    await this.load(entry.bytes, { keepView });
+    this.versionId = entry.id;
+    this.structureDirty = entry.id !== this.savedId;
+    this.app.onDirtyChanged(this);
+    return true;
   }
 
   // Varselstripe øverst i dokumentet. actions: [[tekst, handling, primær?]]
@@ -197,7 +237,7 @@ export class DocTab {
       this.structureDirty = false;
       // Last inn på nytt slik at markeringene nå er en del av filen.
       const pendingRedactions = this.redactions;
-      await this.replaceBytes(data, { dirty: false });
+      await this.replaceBytes(data, { dirty: false, history: false });
       this.redactions = pendingRedactions; // sidene er de samme
       this.app.redactor.drawAll(this);
       toast(`Lagret ${this.name}`, { type: 'success' });

@@ -150,6 +150,8 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'Sidepanel', accelerator: 'F4', click: () => send('toggle-sidebar') },
         { label: 'Presentasjon', accelerator: 'F5', click: () => send('presentation') },
+        { label: 'Les høyt', accelerator: 'CmdOrCtrl+Shift+U', click: () => send('read-aloud') },
+        { label: 'Leselinjal', click: () => send('ruler') },
         { label: 'Fullskjerm', accelerator: 'F11', click: () => mainWindow && mainWindow.setFullScreen(!mainWindow.isFullScreen()) },
         { type: 'separator' },
         { role: 'toggleDevTools', label: 'Utviklerverktøy' },
@@ -162,10 +164,13 @@ function buildMenu() {
         { label: 'Slå sammen PDF-er …', accelerator: 'CmdOrCtrl+Shift+M', click: () => send('merge') },
         { label: 'Del opp PDF …', click: () => send('split') },
         { label: 'Trekk ut sider …', click: () => send('extract') },
+        { label: 'Beskjær sider …', click: () => send('crop') },
         { label: 'Lag PDF av bilder …', click: () => send('images-to-pdf') },
+        { label: 'Sidetall, topptekst og vannmerke …', click: () => send('stamp') },
         { type: 'separator' },
         { label: 'Gjenkjenn tekst (OCR) …', click: () => send('ocr') },
         { label: 'Eksporter til Word (.docx) …', click: () => send('export-docx') },
+        { label: 'Lagre sider som bilder …', click: () => send('export-images') },
         { label: 'Gjør filen mindre …', click: () => send('compress') },
         { type: 'separator' },
         { label: 'Sladd (fjern innhold permanent)', click: () => send('redact') },
@@ -209,6 +214,15 @@ ipcMain.handle('dialog:save', async (_e, defaultPath) => {
     title: 'Lagre PDF',
     defaultPath,
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  return r.canceled ? null : r.filePath;
+});
+
+ipcMain.handle('dialog:save-image', async (_e, defaultPath, ext) => {
+  const r = await dialog.showSaveDialog(mainWindow, {
+    title: 'Lagre bilde',
+    defaultPath,
+    filters: [ext === 'jpg' ? { name: 'JPG-bilde', extensions: ['jpg', 'jpeg'] } : { name: 'PNG-bilde', extensions: ['png'] }],
   });
   return r.canceled ? null : r.filePath;
 });

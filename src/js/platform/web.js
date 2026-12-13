@@ -175,7 +175,10 @@ async function saveTo(defaultPath, types, remember = false) {
 async function writeTo(p, data) {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const str = String(p);
-  const type = /\.docx$/i.test(str) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf';
+  const ext = (str.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
+  const type = {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  }[ext] || 'application/pdf';
   if (str.startsWith('download\\')) { download(nameOf(str), bytes, type); return; }
   // Fil i en valgt mappe
   for (const [d, info] of dirs) {
@@ -282,7 +285,7 @@ const KEYS = {
   'ctrl+2': ['zoom', 'page-width'], 'ctrl+1': ['zoom', 'page-fit'],
   'ctrl+r': ['rotate', 90], 'ctrl+shift+r': ['rotate', -90],
   'f4': ['toggle-sidebar'], 'f5': ['presentation'], 'f1': ['shortcuts'],
-  'ctrl+shift+o': ['organize'], 'ctrl+shift+m': ['merge'],
+  'ctrl+shift+o': ['organize'], 'ctrl+shift+m': ['merge'], 'ctrl+shift+u': ['read-aloud'],
 };
 let commandHandler = null;
 window.addEventListener('keydown', (e) => {
@@ -332,6 +335,9 @@ window.api = {
   },
   saveDialog: (defaultPath) => saveTo(defaultPath, PDF_TYPES, true),
   docxSaveDialog: (defaultPath) => saveTo(defaultPath, DOCX_TYPES),
+  saveImageDialog: (defaultPath, ext) => saveTo(defaultPath, [ext === 'jpg'
+    ? { description: 'JPG-bilde', accept: { 'image/jpeg': ['.jpg', '.jpeg'] } }
+    : { description: 'PNG-bilde', accept: { 'image/png': ['.png'] } }]),
   async folderDialog() {
     if (window.showDirectoryPicker) {
       try {

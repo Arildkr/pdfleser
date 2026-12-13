@@ -563,3 +563,32 @@ body:not(.has-doc) #toolbar { display: none; }
 .image-num { position: absolute; left: 6px; bottom: 6px; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: rgba(0,0,0,.62); color: #fff; font-size: 11.5px; text-align: center; }
 .image-remove { position: absolute; right: 4px; top: 4px; background: rgba(255,255,255,.9); color: #222; opacity: 0; transition: opacity .12s; }
 .image-card:hover .image-remove, .image-remove:focus-visible { opacity: 1; }
+
+/* ---------- Sidetall, topptekst og vannmerke ---------- */
+.stamp-section { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px 4px; margin-bottom: 10px; }
+.stamp-head { margin: 2px 0 6px; }
+.stamp-body.disabled { opacity: .45; pointer-events: none; }
+
+/* ---------- Beskjær sider ---------- */
+.crop-layout { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: start; }
+.crop-stage { position: relative; display: inline-block; cursor: crosshair; touch-action: none; user-select: none; box-shadow: 0 1px 6px rgba(0,0,0,.25); background: #fff; }
+.crop-stage canvas { display: block; }
+.crop-frame { position: absolute; outline: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(15, 23, 42, .45); pointer-events: none; }
+.crop-stage { overflow: hidden; }
+.crop-tip { margin: 8px 0 0; font-size: 12.5px; }
+
+/* ---------- Høytlesning ---------- */
+.tts-bar { position: fixed; left: 50%; top: 112px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 6px; max-width: min(860px, calc(100vw - 40px)); padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.16); }
+.tts-bar[hidden] { display: none; }
+.tts-icon { color: var(--accent); display: inline-flex; }
+.tts-text { flex: 1; min-width: 160px; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+.tts-hint { font-size: 12px; color: var(--muted); max-width: 260px; }
+.tts-bar select { height: 30px; font-size: 12.5px; }
+.tts-voice { max-width: 190px; }
+
+/* ---------- Leselinjal ---------- */
+#reading-ruler { position: fixed; inset: 0; pointer-events: none; z-index: 30; --band: 46px; opacity: 0; transition: opacity .15s; }
+#reading-ruler.visible { opacity: 1; }
+.ruler-shade { position: fixed; left: var(--ruler-left); width: var(--ruler-width); background: rgba(15, 23, 42, .42); }
+.ruler-shade.top { top: var(--ruler-top); height: max(0px, calc(var(--ruler-y) - var(--band) / 2)); }
+.ruler-shade.bottom { top: calc(var(--ruler-top) + var(--ruler-y) + var(--band) / 2); height: max(0px, calc(var(--ruler-height) - var(--ruler-y) - var(--band) / 2)); }

@@ -14,6 +14,10 @@ import { Redactor } from './tools/redact.js';
 import { openCompress } from './tools/compress.js';
 import { openSecurity, flattenTab } from './tools/security.js';
 import { openImagesToPdf, isImageName } from './tools/images.js';
+import { openStamp } from './tools/stamp.js';
+import { openExportImages } from './tools/export-images.js';
+import { openCrop } from './tools/crop.js';
+import { ReadAloud, setReadingRuler } from './tools/read-aloud.js';
 
 // Nettversjonen: window.api lages med nettleserfunksjoner (tas bare med i nettbygget).
 if (import.meta.env.VITE_TARGET === 'web') await import('./platform/web.js');
@@ -43,6 +47,7 @@ class App {
     this.toolParams = { highlightColor: '#FFFF98', highlightThickness: 12, inkColor: '#E0242B', inkThickness: 2, inkOpacity: 1, textColor: '#000000', textSize: 12 };
     this.findOpts = { caseSensitive: false, entireWord: false, highlightAll: true, matchDiacritics: false };
     this.redactor = new Redactor(this);
+    this.reader = new ReadAloud(this);
   }
 
   async init() {
@@ -50,6 +55,7 @@ class App {
     this.settings.positions ||= {};
     Object.assign(this.toolParams, this.settings.toolParams || {});
     this.applyTheme();
+    if (this.settings.ruler) setReadingRuler(true);
     this.buildToolbar();
     this.buildFindbar();
     this.renderTabs();
@@ -205,7 +211,7 @@ class App {
     try {
       const bytes = await window.api.readFile(tab.path);
       tab.hideBanner();
-      await tab.replaceBytes(bytes, { dirty: false });
+      await tab.replaceBytes(bytes, { dirty: false, history: false });
     } catch (err) {
       toast(`Kunne ikke laste inn på nytt: ${err.message}`, { type: 'error', timeout: 8000 });
     }
@@ -222,6 +228,7 @@ class App {
       this.active.el.hidden = true;
     }
     if (this.active !== tab && this.redactor.active) this.redactor.toggle(false);
+    if (this.active !== tab && this.reader.playing) this.reader.stop();
     this.active = tab;
     if (tab) {
       tab.el.hidden = false;
@@ -238,6 +245,7 @@ class App {
 
   async closeTab(tab = this.active) {
     if (!tab) return true;
+    if (this.reader.tab === tab) this.reader.stop();
     if (tab.dirty) {
       const r = await window.api.confirm({
         message: `Vil du lagre endringene i «${tab.name}»?`,
@@ -506,6 +514,10 @@ class App {
       { label: 'Lyst', checked: th === 'light', run: () => setTheme('light') },
       { label: 'Mørkt', checked: th === 'dark', run: () => setTheme('dark') },
       '-',
+      { header: 'Lesehjelp' },
+      { label: 'Les høyt fra denne siden', hint: 'Ctrl+Shift+U', disabled: !tab, run: () => this.command('read-aloud') },
+      { label: 'Leselinjal', checked: !!this.settings.ruler, run: () => this.command('ruler') },
+      '-',
       { header: 'Oppstart' },
       { label: 'Åpne fanene fra forrige gang', checked: this.settings.restoreSession !== false, run: () => this.set('restoreSession', this.settings.restoreSession === false) },
       '-',
@@ -530,10 +542,15 @@ class App {
       { label: 'Slå sammen PDF-er …', hint: 'Ctrl+Shift+M', run: () => this.command('merge') },
       { label: 'Del opp PDF …', disabled: !has, run: () => this.command('split') },
       { label: 'Trekk ut sider …', disabled: !has, run: () => this.command('extract') },
+      { label: 'Beskjær sider …', disabled: !has, run: () => this.command('crop') },
       { label: 'Lag PDF av bilder …', run: () => this.command('images-to-pdf') },
+      { label: 'Sidetall, topptekst og vannmerke …', disabled: !has, run: () => this.command('stamp') },
+      '-',
+      { label: 'Les høyt', hint: 'Ctrl+Shift+U', disabled: !has, run: () => this.command('read-aloud') },
       '-',
       { label: 'Gjenkjenn tekst (OCR) …', disabled: !has, run: () => this.command('ocr') },
       { label: 'Eksporter til Word (.docx) …', disabled: !has, run: () => this.command('export-docx') },
+      { label: 'Lagre sider som bilder …', disabled: !has, run: () => this.command('export-images') },
       { label: 'Gjør filen mindre …', disabled: !has, run: () => this.command('compress') },
       '-',
       { label: 'Sladd (fjern innhold permanent)', disabled: !has, run: () => this.command('redact') },
@@ -630,8 +647,14 @@ class App {
   onEditorState(tab, details) {
     if (tab !== this.active) return;
     this.editorDetails = details;
-    $('#btn-undo').disabled = !details?.hasSomethingToUndo;
-    $('#btn-redo').disabled = !details?.hasSomethingToRedo;
+    this.syncUndoButtons();
+  }
+
+  // Angre gjelder først markeringer i pdf.js, deretter endringer som skrev om filen (sider, OCR osv.).
+  syncUndoButtons() {
+    const tab = this.active;
+    $('#btn-undo').disabled = !tab || !(this.editorDetails?.hasSomethingToUndo || tab.canUndoStructure);
+    $('#btn-redo').disabled = !tab || !(this.editorDetails?.hasSomethingToRedo || tab.canRedoStructure);
   }
 
   onEditorModeChanged(tab, mode) {
@@ -779,8 +802,7 @@ class App {
       $('#pill-prev').disabled = tab.currentPage <= 1;
       $('#pill-next').disabled = tab.currentPage >= tab.pageCount;
     }
-    $('#btn-undo').disabled = !has || !this.editorDetails?.hasSomethingToUndo;
-    $('#btn-redo').disabled = !has || !this.editorDetails?.hasSomethingToRedo;
+    this.syncUndoButtons();
     window.api.setTitle(has ? `${tab.dirty ? '• ' : ''}${tab.name} – PDF-leser` : 'PDF-leser');
     this.renderToolOptions();
     this.renderStatus();
@@ -918,6 +940,13 @@ class App {
       const tab = this.active;
       const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
       if (document.querySelector('.modal-backdrop')) return;
+      // Ctrl+Z / Ctrl+Y for endringer som skrev om filen. Markeringer angres av pdf.js selv.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !typing && tab) {
+        const k = e.key.toLowerCase();
+        const undo = k === 'z' && !e.shiftKey, redo = k === 'y' || (k === 'z' && e.shiftKey);
+        if (undo && !this.editorDetails?.hasSomethingToUndo && tab.canUndoStructure) { e.preventDefault(); this.command('undo'); return; }
+        if (redo && !this.editorDetails?.hasSomethingToRedo && tab.canRedoStructure) { e.preventDefault(); this.command('redo'); return; }
+      }
       if (e.key === 'Escape') {
         if (this.presenting) { e.preventDefault(); this.togglePresentation(); return; }
         if (this.findOpen && !typing) { this.closeFind(); return; }
@@ -975,10 +1004,16 @@ class App {
       case 'reveal': return tab?.path && window.api.reveal(tab.path);
       case 'undo':
         if (typing) return document.execCommand('undo');
-        return tab?.editingAction('undo');
+        if (!tab) return;
+        if (this.editorDetails?.hasSomethingToUndo) return tab.editingAction('undo');
+        if (tab.canUndoStructure) { await tab.undoStructure(); this.editorDetails = null; this.syncUndoButtons(); }
+        return;
       case 'redo':
         if (typing) return document.execCommand('redo');
-        return tab?.editingAction('redo');
+        if (!tab) return;
+        if (this.editorDetails?.hasSomethingToRedo) return tab.editingAction('redo');
+        if (tab.canRedoStructure) { await tab.redoStructure(); this.editorDetails = null; this.syncUndoButtons(); }
+        return;
       case 'find': return this.openFind();
       case 'goto': {
         const p = $('#page-input');
@@ -1005,6 +1040,11 @@ class App {
       case 'security': return tab && openSecurity(this, tab);
       case 'flatten': return tab && flattenTab(this, tab);
       case 'images-to-pdf': return openImagesToPdf(this);
+      case 'stamp': return tab && openStamp(this, tab);
+      case 'export-images': return tab && openExportImages(this, tab);
+      case 'crop': return tab && openCrop(this, tab);
+      case 'read-aloud': return tab && this.reader.start(tab);
+      case 'ruler': this.set('ruler', !this.settings.ruler); return setReadingRuler(this.settings.ruler);
       case 'redact': return tab && this.redactor.toggle(true);
       case 'shortcuts': return this.showShortcuts();
       case 'about': return this.showAbout();

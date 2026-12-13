@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
   openDialog: () => ipcRenderer.invoke('dialog:open'),
   openImagesDialog: () => ipcRenderer.invoke('dialog:open-images'),
   saveDialog: (defaultPath) => ipcRenderer.invoke('dialog:save', defaultPath),
+  saveImageDialog: (defaultPath, ext) => ipcRenderer.invoke('dialog:save-image', defaultPath, ext),
   folderDialog: (title) => ipcRenderer.invoke('dialog:folder', title),
   confirm: (opts) => ipcRenderer.invoke('dialog:confirm', opts),
   readFile: (p) => ipcRenderer.invoke('fs:read', p),
