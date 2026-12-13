@@ -91,7 +91,9 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 - **Lagre sider som bilder:** PNG eller JPG i 96, 150 eller 300 ppi.
 - **Passord og beskyttelse:** lag en kopi med passord for å åpne, eller som hindrer utskrift, kopiering eller
   endring (AES-256). Låste filer kan låses opp. «Flat ut» gjør merknader og skjemafelt til en fast del av siden.
-- **Les høyt:** leser dokumentet med norsk stemme fra Windows, side for side. Fart og stemme kan velges.
+- **Les høyt:** leser dokumentet side for side, med naturlige norske stemmer (Piper, kjører lokalt på PC-en).
+  Stemmen lastes ned første gang (ca. 80 MB) og virker deretter uten nett. Windows-stemmene og Edges
+  nettstemmer kan også velges. Fart kan justeres.
 - **Leselinjal:** demper alt utenom en smal stripe som følger musen.
 - **Angre:** Ctrl+Z / Ctrl+Y angrer også endringer i selve filen (sider, overstrykninger, sidetall,
   beskjæring osv.), de 20 siste.
@@ -130,4 +132,6 @@ program for .pdf. Gjør den til standard: høyreklikk en PDF → Åpne med → V
 
 PDF-leser er fri programvare under **GNU Affero General Public License v3.0 eller nyere**
 (se [LICENSE](LICENSE)), fordi sladdingen bruker MuPDF (AGPL-3.0). Andre biblioteker: pdf.js og
-tesseract.js (Apache-2.0), pdf-lib og docx (MIT), Inter (SIL OFL).
+tesseract.js (Apache-2.0), pdf-lib, docx og onnxruntime-web (MIT), Inter (SIL OFL). Høytlesningen bruker
+Piper-uttale med eSpeak NG (GPL-3.0, lastes ned ved behov) og stemmene «Vox» (rasmusjs/nb_NO-vox-medium)
+og «Talesyntese» (Piper, data fra Språkbanken), begge CC0.

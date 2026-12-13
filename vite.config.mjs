@@ -38,7 +38,8 @@ const serviceWorker = () => ({
   name: 'service-worker',
   apply: 'build',
   generateBundle(_opts, bundle) {
-    const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+    // Talemotoren (ort-wasm, 15 MB) lagres først når høytlesning med naturlig stemme brukes.
+    const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !/ort-wasm/.test(f));
     const shell = ['./', 'index.html', 'manifest.webmanifest', 'icon.png', 'l10n/locale.json', 'l10n/nb-NO/viewer.ftl', ...files];
     const version = createHash('sha256').update(files.sort().join('|')).digest('hex').slice(0, 12);
     const src = readFileSync(resolve('src/sw-template.js'), 'utf8')

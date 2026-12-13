@@ -582,7 +582,7 @@ body:not(.has-doc) #toolbar { display: none; }
 .tts-bar[hidden] { display: none; }
 .tts-icon { color: var(--accent); display: inline-flex; }
 .tts-text { flex: 1; min-width: 160px; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
-.tts-hint { font-size: 12px; color: var(--muted); max-width: 260px; }
+.tts-hint { font-size: 12px; color: var(--muted); max-width: 260px; white-space: nowrap; }
 .tts-bar select { height: 30px; font-size: 12.5px; }
 .tts-voice { max-width: 190px; }
 

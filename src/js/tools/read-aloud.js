@@ -1,5 +1,6 @@
 // Lesehjelp: høytlesning med nettleserens/Windows sine stemmer, og en leselinjal som følger musen.
 import { el, icon, toast } from '../ui.js';
+import { PIPER_VOICES, FIRST_DOWNLOAD_MB, piperVoice, synthesize, setPiperProgress, PiperPlayer } from './piper.js';
 
 // ---------- Høytlesning ----------
 // Leser setning for setning (lange ytringer blir kuttet i noen nettlesere), fra markert tekst
@@ -12,13 +13,15 @@ export class ReadAloud {
     this.playing = false;
     this.paused = false;
     this.token = 0;
+    this.player = new PiperPlayer();
+    this.prefetch = null; // { key, promise } for neste setning med naturlig stemme
     if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => this.fillVoices());
   }
 
-  get supported() { return 'speechSynthesis' in window; }
+  get supported() { return 'speechSynthesis' in window || 'AudioContext' in window; }
 
   voices() {
-    const all = speechSynthesis.getVoices();
+    const all = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
     const nor = all.filter((v) => /^(nb|no|nn)\b/i.test(v.lang) || /norw|norsk/i.test(v.name));
     // Naturlige (nett)stemmer i Edge låter best; ellers lokale Windows-stemmer.
     nor.sort((a, b) => (/natural|online/i.test(b.name) ? 1 : 0) - (/natural|online/i.test(a.name) ? 1 : 0));
@@ -75,6 +78,8 @@ export class ReadAloud {
     if (!this.playing) return;
     const sentence = this.queue.shift();
     this.current.textContent = sentence;
+    const pv = piperVoice(this.voiceSel.value);
+    if (pv) return this.speakPiper(pv, sentence, my);
     const u = new SpeechSynthesisUtterance(sentence);
     const voice = speechSynthesis.getVoices().find((v) => v.voiceURI === this.voiceSel.value);
     if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'nb-NO';
@@ -84,10 +89,55 @@ export class ReadAloud {
     speechSynthesis.speak(u);
   }
 
+  // Naturlig stemme: lag lyden for setningen (neste setning lages mens denne spilles).
+  async speakPiper(voice, sentence, my) {
+    const rate = +this.rateSel.value;
+    const audio = (text) => {
+      const key = `${voice.id}|${rate}|${text}`;
+      if (this.prefetch?.key === key) return this.prefetch.promise;
+      return synthesize(voice, text, rate);
+    };
+    let pcm;
+    try {
+      const first = !this.voiceReady?.has(voice.id);
+      if (first) {
+        this.hint.hidden = false;
+        this.hint.textContent = 'Gjør klar stemmen …';
+        this.hint.title = 'Stemmen lastes ned bare første gang. Etterpå virker den uten nett.';
+        setPiperProgress(({ loaded, total }) => {
+          if (my !== this.token) return;
+          this.hint.textContent = total
+            ? `Laster ned stemme … ${Math.round((loaded / total) * 100)} %`
+            : `Laster ned stemme … ${Math.round(loaded / 1e6)} MB`;
+        });
+      }
+      pcm = await audio(sentence);
+      (this.voiceReady ??= new Set()).add(voice.id);
+      if (first) { this.hint.hidden = true; setPiperProgress(null); }
+    } catch (err) {
+      if (my !== this.token) return;
+      setPiperProgress(null);
+      this.hint.hidden = true;
+      const sys = [...this.voiceSel.options].find((o) => !piperVoice(o.value));
+      toast(`Fikk ikke brukt den naturlige stemmen (${err.message}).${sys ? ' Bruker en annen stemme.' : ''}`, { type: 'error' });
+      if (!sys) return this.stop();
+      this.voiceSel.value = sys.value;
+      this.queue.unshift(sentence);
+      return this.next();
+    }
+    if (my !== this.token || !this.playing) return;
+    const upcoming = this.queue[0];
+    this.prefetch = upcoming ? { key: `${voice.id}|${rate}|${upcoming}`, promise: synthesize(voice, upcoming, rate) } : null;
+    this.prefetch?.promise.catch(() => {});
+    await this.player.play(pcm);
+    if (my === this.token && this.playing) this.next();
+  }
+
   togglePause() {
     if (!this.playing) return;
     this.paused = !this.paused;
-    if (this.paused) speechSynthesis.pause(); else speechSynthesis.resume();
+    if (piperVoice(this.voiceSel.value)) { if (this.paused) this.player.pause(); else this.player.resume(); }
+    else if (this.paused) speechSynthesis.pause(); else speechSynthesis.resume();
     this.syncButtons();
   }
 
@@ -95,14 +145,17 @@ export class ReadAloud {
     this.token++;
     this.playing = false;
     this.paused = false;
-    if (this.supported) speechSynthesis.cancel();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    this.player.stop();
+    this.prefetch = null;
+    setPiperProgress(null);
     if (this.bar) this.bar.hidden = true;
   }
 
   ensureBar() {
     if (this.bar) return;
     this.pauseBtn = el('button', { class: 'icon-btn', title: 'Pause', onclick: () => this.togglePause() });
-    this.voiceSel = el('select', { class: 'tts-voice', title: 'Stemme', onchange: () => { this.app.set('ttsVoice', this.voiceSel.value); this.restartSentence(); } });
+    this.voiceSel = el('select', { class: 'tts-voice', title: 'Stemme', onchange: () => { this.app.set('ttsVoice2', this.voiceSel.value); this.restartSentence(); } });
     this.rateSel = el('select', { class: 'tts-rate', title: 'Fart', onchange: () => { this.app.set('ttsRate', this.rateSel.value); this.restartSentence(); } });
     for (const [v, l] of [['0.8', 'Sakte'], ['1', 'Normal'], ['1.2', 'Litt raskere'], ['1.5', 'Rask']]) this.rateSel.append(el('option', { value: v, selected: v === String(this.app.settings.ttsRate || '1') }, l));
     this.current = el('span', { class: 'tts-text' });
@@ -121,23 +174,31 @@ export class ReadAloud {
     if (!this.playing) return;
     const cur = this.current.textContent;
     this.token++;
-    speechSynthesis.cancel();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    this.player.stop();
+    this.prefetch = null;
     if (cur) this.queue.unshift(cur);
     this.paused = false;
     this.syncButtons();
     this.next();
   }
 
+  // Naturlige stemmer (Piper) først; de lastes ned første gang. Så stemmene i Windows/nettleseren.
+  // Uten valgt stemme brukes en naturlig nettstemme i Edge hvis den finnes, ellers Piper.
   fillVoices() {
     if (!this.voiceSel) return;
-    const { nor, all } = this.voices();
-    const list = nor.length ? nor : all;
-    const want = this.app.settings.ttsVoice;
-    this.voiceSel.replaceChildren(...list.map((v) => el('option', { value: v.voiceURI, selected: v.voiceURI === want }, v.name.replace(/^Microsoft /, '').replace(/ - .*$/, ''))));
-    this.hint.hidden = nor.length > 0 || !all.length;
-    this.hint.textContent = window.api.isWeb
-      ? 'Fant ingen norsk stemme. Edge har gode norske stemmer.'
-      : 'Fant ingen norsk stemme. Legg til norsk tale i Windows: Innstillinger → Tid og språk → Tale.';
+    const { nor } = this.voices();
+    const edgeNatural = nor.find((v) => /natural|online/i.test(v.name));
+    const want = this.app.settings.ttsVoice2 || (edgeNatural ? edgeNatural.voiceURI : PIPER_VOICES[0].id);
+    const opt = (value, label) => el('option', { value, selected: value === want }, label);
+    const groups = [el('optgroup', { label: `Naturlige stemmer (${FIRST_DOWNLOAD_MB + PIPER_VOICES[0].mb} MB første gang)` },
+      ...PIPER_VOICES.map((v) => opt(v.id, v.name)))];
+    if (nor.length) {
+      groups.push(el('optgroup', { label: window.api.isWeb ? 'Nettleserens stemmer' : 'Windows-stemmer' },
+        ...nor.map((v) => opt(v.voiceURI, v.name.replace(/^Microsoft /, '').replace(/ - .*$/, '').replace(/ Online \(Natural\)/, ' (naturlig, på nett)')))));
+    }
+    this.voiceSel.replaceChildren(...groups);
+    if (![...this.voiceSel.options].some((o) => o.selected)) this.voiceSel.value = PIPER_VOICES[0].id;
   }
 
   syncButtons() {
