@@ -242,7 +242,7 @@ export function popupMenu(anchor, items) {
   menu._escape = escape;
 }
 export function closePopups() {
-  for (const m of $('.popup-menu')) {
+  for (const m of $$('.popup-menu')) {
     document.removeEventListener('mousedown', m._outside, true);
     document.removeEventListener('keydown', m._escape, true);
     m.remove();

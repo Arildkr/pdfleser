@@ -106,6 +106,19 @@ test('vannmerke kan legges til, angres og gjøres om', async () => {
   assert.match(await pageText(1), /UTKAST/);
 });
 
+test('Verktøy-menyen åpnes, og lukkes med Escape og nytt klikk', async () => {
+  const btn = page.locator('button:has-text("Verktøy")').first();
+  await btn.click();
+  await page.waitForSelector('.popup-menu');
+  assert.ok(await page.locator('.popup-item:has-text("Gjør filen mindre")').isVisible());
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.popup-menu').count(), 0);
+  await btn.click();
+  await page.waitForSelector('.popup-menu');
+  await btn.click();
+  assert.equal(await page.locator('.popup-menu').count(), 0);
+});
+
 test('service worker er registrert (frakoblet bruk)', async () => {
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
   assert.equal(scope, base);
