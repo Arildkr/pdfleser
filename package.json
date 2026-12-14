@@ -1,7 +1,7 @@
 {
   "name": "pdfleser",
   "productName": "PDF-leser",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "PDF-leser for Windows: visning, markering, skjema, sladding, splitt/flett, OCR og masseutskrift",
   "main": "electron/main.cjs",
   "private": true,
@@ -101,7 +101,12 @@
         "nb-NO"
       ],
       "backgroundColor": "transparent",
-      "showNameOnTiles": false
+      "showNameOnTiles": false,
+      "identityName": "ak-kreativ.no.PDF-leser",
+      "publisher": "CN=6370BDA3-97ED-4AC7-8C01-AB8779DB5AA2",
+      "publisherDisplayName": "ak-kreativ.no",
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0"
     }
   }
 }

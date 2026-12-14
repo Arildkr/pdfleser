@@ -208,6 +208,8 @@ export function icon(name, size = 18) {
 
 // Liten nedtrekksmeny knyttet til en knapp.
 export function popupMenu(anchor, items) {
+  // Klikk på knappen mens menyen er åpen: musetrykket lukket den nettopp, så ikke åpne den igjen.
+  if (anchor.getBoundingClientRect && Date.now() - (anchor._menuClosedAt || 0) < 500) { anchor._menuClosedAt = 0; return; }
   closePopups();
   const menu = el('div', { class: 'popup-menu' });
   for (const it of items) {
@@ -228,11 +230,21 @@ export function popupMenu(anchor, items) {
   menu.style.left = `${Math.max(8, left)}px`;
   menu.style.top = `${top}px`;
   setTimeout(() => document.addEventListener('mousedown', outside, true));
+  document.addEventListener('keydown', escape, true);
   menu.tabIndex = -1;
-  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePopups(); } });
-  function outside(e) { if (!menu.contains(e.target)) closePopups(); }
+  function escape(e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closePopups(); } }
+  function outside(e) {
+    if (menu.contains(e.target)) return;
+    if (anchor.contains?.(e.target)) anchor._menuClosedAt = Date.now();
+    closePopups();
+  }
   menu._outside = outside;
+  menu._escape = escape;
 }
 export function closePopups() {
-  for (const m of $$('.popup-menu')) { document.removeEventListener('mousedown', m._outside, true); m.remove(); }
+  for (const m of $('.popup-menu')) {
+    document.removeEventListener('mousedown', m._outside, true);
+    document.removeEventListener('keydown', m._escape, true);
+    m.remove();
+  }
 }
