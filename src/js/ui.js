@@ -225,8 +225,18 @@ export function popupMenu(anchor, items) {
   // `anchor` er enten en knapp eller et punkt { x, y } (høyreklikk).
   const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
   const left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
-  let top = r.bottom + (anchor.getBoundingClientRect ? 4 : 0);
-  if (top + menu.offsetHeight > window.innerHeight - 8) top = Math.max(8, (anchor.getBoundingClientRect ? r.top - 4 : r.top) - menu.offsetHeight);
+  const isButton = !!anchor.getBoundingClientRect;
+  const below = r.bottom + (isButton ? 4 : 0);
+  const above = (isButton ? r.top - 4 : r.top) - menu.offsetHeight;
+  let top = below;
+  if (below + menu.offsetHeight > window.innerHeight - 8) {
+    if (above >= 8) top = above;
+    else if (isButton) {
+      // Får ikke plass over eller under: legg den under knappen og la den rulle, så knappen ikke dekkes.
+      menu.style.maxHeight = `${window.innerHeight - below - 8}px`;
+      menu.style.overflowY = 'auto';
+    } else top = Math.max(8, window.innerHeight - 8 - menu.offsetHeight);
+  }
   menu.style.left = `${Math.max(8, left)}px`;
   menu.style.top = `${top}px`;
   setTimeout(() => document.addEventListener('mousedown', outside, true));
